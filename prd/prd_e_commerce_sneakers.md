@@ -27,6 +27,10 @@ Aplikasi web e-commerce khusus penjualan sepatu sneakers yang menyediakan katalo
 ### Aturan Keamanan Akses
 * Route `/admin/*` **wajib** dilindungi middleware autentikasi dan otorisasi `role === 'admin'`. User biasa yang mengakses route ini harus diarahkan (*redirect*) ke `/` atau menerima HTTP `403 Forbidden`.
 * Route transaksional (`/cart`, `/checkout`, `/orders/*`, `/profile`, `/wishlist`) **wajib** login; Guest akan diarahkan ke `/login` dengan menyimpan `redirectUrl`.
+* **[CATATAN WAJIB — SKEMA KATALOG TERBUKA + POP-UP LOGIN]:**
+  * Pengunjung (*Guest*) **bebas menjelajahi** halaman Homepage, Katalog (`/products`), Filter, Pencarian, dan Detail Produk (`/products/[slug]`) tanpa harus login.
+  * Namun, ketika *Guest* menekan tombol **Add to Cart / Quick Add** atau tombol **Wishlist / Like (♡)** di halaman mana pun, sistem **wajib memunculkan Pop-up Modal Login** yang mengarahkan user ke `/login` atau `/register` (menyimpan halaman terakhir sebagai `redirectUrl`). *(Catatan: Selama tahap development UI frontend awal, aksi ini dibuka sementara untuk kemudahan testing, dan wajib diaktifkan saat integrasi Auth/Backend).*
+  * Saat user **sudah login**, seluruh tombol `Login` / `Register` di Navbar (desktop & mobile) wajib disembunyikan dan digantikan menu akun user.
 
 ---
 
