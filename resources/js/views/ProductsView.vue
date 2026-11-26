@@ -1,40 +1,1179 @@
 <template>
-  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
-    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-neutral-200 pb-6">
-      <div>
-        <h1 class="text-3xl font-black uppercase text-neutral-900 tracking-tight">Sneakers Collection</h1>
-        <p class="text-sm text-neutral-500 mt-1">Jelajahi seluruh rilisan sneakers eksklusif dari Stepora.</p>
+  <div ref="catalogTopRef" class="max-w-[1600px] mx-auto px-2.5 sm:px-4 pt-4 pb-16 space-y-5">
+    <!-- Editorial Catalog Header Banner (Clean: No Duplicate Navbar Tabs!) -->
+    <section class="bg-white rounded-2xl border border-black/[0.04] p-6 sm:p-10 shadow-[0_2px_12px_rgba(0,0,0,0.02)]">
+      <div class="flex flex-col md:flex-row md:items-end justify-between gap-6">
+        <div class="space-y-3 max-w-2xl">
+          <!-- Breadcrumb -->
+          <nav class="flex items-center gap-2 text-[11px] font-semibold tracking-[0.14em] uppercase text-neutral-400">
+            <router-link to="/" class="hover:text-[#212121] transition-colors">Home</router-link>
+            <span>/</span>
+            <span class="text-[#212121]">{{ pageHeading }}</span>
+          </nav>
+
+          <!-- GSAP Word-by-Word Title -->
+          <WordReveal
+            tag="h1"
+            :text="pageHeading"
+            :immediate="true"
+            :stagger="0.07"
+            wrapper-class="font-serif text-3xl sm:text-5xl text-[#212121] leading-[1.06] tracking-tight"
+          />
+
+          <WordReveal
+            tag="p"
+            :text="pageSubtitle"
+            :immediate="true"
+            :delay="0.15"
+            :stagger="0.02"
+            wrapper-class="text-xs sm:text-sm text-neutral-500 leading-relaxed max-w-xl"
+          />
+        </div>
+
+        <!-- Inline Search Input -->
+        <div class="relative w-full md:w-80">
+          <input
+            v-model.trim="searchQuery"
+            type="text"
+            placeholder="Search sneaker model or brand..."
+            class="w-full pl-4 pr-9 py-3 rounded-full bg-[#f5f4f0] border border-transparent focus:border-[#212121] focus:bg-white text-xs text-[#212121] placeholder-neutral-400 focus:outline-none transition-all"
+          />
+          <button
+            v-if="searchQuery"
+            type="button"
+            @click="searchQuery = ''"
+            class="absolute right-3.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-[#212121] cursor-pointer"
+            aria-label="Clear search"
+          >
+            <X class="w-3.5 h-3.5" />
+          </button>
+        </div>
       </div>
+    </section>
+
+    <!-- Controls Bar: Filter Toggle, Results Count & Sort Dropdown -->
+    <section class="flex flex-wrap items-center justify-between gap-3 px-1">
       <div class="flex items-center gap-3">
-        <select class="bg-white border border-neutral-300 text-sm rounded-xl px-4 py-2.5 font-medium text-neutral-700 focus:outline-none focus:border-black">
-          <option>Sort: Newest Drops</option>
-          <option>Price: Low to High</option>
-          <option>Price: High to Low</option>
-        </select>
+        <!-- Desktop Sidebar Toggle -->
+        <motion.button
+          type="button"
+          :while-press="{ scale: 0.96 }"
+          @click="desktopSidebarOpen = !desktopSidebarOpen"
+          class="hidden lg:inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white border border-black/[0.07] text-[11px] font-bold tracking-[0.13em] uppercase text-[#212121] hover:border-[#212121] transition-colors cursor-pointer"
+        >
+          <SlidersHorizontal class="w-3.5 h-3.5" />
+          <span>{{ desktopSidebarOpen ? 'Hide Filters' : 'Show Filters' }}</span>
+          <span
+            v-if="activeFilterCount > 0"
+            class="w-4 h-4 rounded-full bg-[#212121] text-white text-[10px] flex items-center justify-center"
+          >
+            {{ activeFilterCount }}
+          </span>
+        </motion.button>
+
+        <!-- Mobile Bottom-Sheet Filter Trigger -->
+        <motion.button
+          type="button"
+          :while-press="{ scale: 0.96 }"
+          @click="mobileFilterOpen = true"
+          class="lg:hidden inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#212121] text-white text-[11px] font-bold tracking-[0.13em] uppercase cursor-pointer"
+        >
+          <SlidersHorizontal class="w-3.5 h-3.5" />
+          <span>Filters</span>
+          <span
+            v-if="activeFilterCount > 0"
+            class="px-1.5 py-0.5 rounded-full bg-white text-[#212121] text-[10px] font-extrabold"
+          >
+            {{ activeFilterCount }}
+          </span>
+        </motion.button>
+
+        <span class="text-xs font-medium text-neutral-500">
+          Showing <strong class="text-[#212121]">{{ filteredSneakers.length }}</strong>
+          {{ filteredSneakers.length === 1 ? 'pair' : 'pairs' }}
+        </span>
+      </div>
+
+      <!-- Sort Selector -->
+      <div class="flex items-center gap-2.5">
+        <label for="catalog-sort" class="text-[11px] font-semibold tracking-[0.12em] uppercase text-neutral-500 hidden sm:inline">
+          Sort By:
+        </label>
+        <div class="relative">
+          <select
+            id="catalog-sort"
+            v-model="sortBy"
+            class="appearance-none bg-white border border-black/[0.08] hover:border-[#212121] rounded-full pl-4 pr-9 py-2 text-xs font-semibold text-[#212121] focus:outline-none cursor-pointer transition-colors"
+          >
+            <option value="newest">Terbaru (Newest)</option>
+            <option value="best_selling">Terlaris (Best Sellers)</option>
+            <option value="price_asc">Harga Termurah</option>
+            <option value="price_desc">Harga Termahal</option>
+            <option value="rating_desc">Rating Tertinggi</option>
+          </select>
+          <ChevronDown class="w-3.5 h-3.5 text-neutral-500 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+        </div>
+      </div>
+    </section>
+
+    <!-- Active Filter Pills Row -->
+    <AnimatePresence>
+      <motion.div
+        v-if="activeFilterChips.length > 0"
+        :initial="{ opacity: 0, y: -6 }"
+        :animate="{ opacity: 1, y: 0 }"
+        :exit="{ opacity: 0, y: -6 }"
+        class="flex flex-wrap items-center gap-2 px-1"
+      >
+        <button
+          v-for="chip in activeFilterChips"
+          :key="chip.key"
+          type="button"
+          @click="chip.remove()"
+          class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-black/10 text-[11px] font-medium text-[#212121] hover:bg-[#212121] hover:text-white transition-colors cursor-pointer"
+        >
+          <span>{{ chip.label }}</span>
+          <X class="w-3 h-3" />
+        </button>
+
+        <button
+          type="button"
+          @click="resetAllFilters"
+          class="text-[11px] font-bold tracking-[0.1em] uppercase text-neutral-500 hover:text-[#212121] underline underline-offset-4 ml-1 cursor-pointer"
+        >
+          Clear All
+        </button>
+      </motion.div>
+    </AnimatePresence>
+
+    <!-- Main Layout: Desktop Filter Sidebar + Product Cards Grid -->
+    <div class="flex items-start gap-4">
+      <!-- Desktop Filter Sidebar -->
+      <AnimatePresence>
+        <motion.aside
+          v-if="desktopSidebarOpen"
+          :initial="{ opacity: 0, x: -16 }"
+          :animate="{ opacity: 1, x: 0 }"
+          :exit="{ opacity: 0, x: -16 }"
+          :transition="{ duration: 0.25, ease: 'easeOut' }"
+          class="hidden lg:block w-72 shrink-0 bg-white rounded-2xl border border-black/[0.04] p-6 space-y-6 sticky top-20 shadow-[0_2px_12px_rgba(0,0,0,0.02)]"
+        >
+          <!-- Gender Filter (Lives exclusively inside Catalog Sidebar!) -->
+          <div class="space-y-2.5">
+            <h3 class="text-[11px] font-bold tracking-[0.15em] uppercase text-[#212121]">
+              Gender
+            </h3>
+            <div class="grid grid-cols-3 gap-1.5 bg-[#f5f4f0] p-1 rounded-xl">
+              <button
+                v-for="g in genderOptions"
+                :key="g.value"
+                type="button"
+                @click="setGenderFilter(g.value)"
+                class="py-1.5 rounded-lg text-[11px] font-bold tracking-wider uppercase transition-all cursor-pointer"
+                :class="
+                  selectedGender === g.value
+                    ? 'bg-[#212121] text-white shadow-xs'
+                    : 'text-neutral-600 hover:text-[#212121]'
+                "
+              >
+                {{ g.label }}
+              </button>
+            </div>
+          </div>
+
+          <hr class="border-neutral-100" />
+
+          <!-- Brand Filter -->
+          <div class="space-y-3">
+            <h3 class="text-[11px] font-bold tracking-[0.15em] uppercase text-[#212121]">
+              Brand
+            </h3>
+            <div class="space-y-2">
+              <label
+                v-for="brand in FILTER_BRANDS"
+                :key="brand"
+                class="flex items-center justify-between text-xs text-neutral-700 hover:text-[#212121] cursor-pointer select-none"
+              >
+                <span class="flex items-center gap-2.5">
+                  <input
+                    v-model="selectedBrands"
+                    type="checkbox"
+                    :value="brand"
+                    class="w-4 h-4 rounded accent-[#212121] cursor-pointer"
+                  />
+                  <span>{{ brand }}</span>
+                </span>
+                <span class="text-[11px] text-neutral-400">{{ countByBrand(brand) }}</span>
+              </label>
+            </div>
+          </div>
+
+          <hr class="border-neutral-100" />
+
+          <!-- Category / Shoe Type Filter -->
+          <div class="space-y-3">
+            <h3 class="text-[11px] font-bold tracking-[0.15em] uppercase text-[#212121]">
+              Tipe / Kategori
+            </h3>
+            <div class="flex flex-wrap gap-1.5">
+              <button
+                v-for="cat in FILTER_CATEGORIES"
+                :key="cat"
+                type="button"
+                @click="toggleArrayItem(selectedCategories, cat)"
+                class="px-3 py-1.5 rounded-full text-[11px] font-semibold transition-colors cursor-pointer border"
+                :class="
+                  selectedCategories.includes(cat)
+                    ? 'bg-[#212121] text-white border-[#212121]'
+                    : 'bg-[#f5f4f0] text-neutral-700 border-transparent hover:border-neutral-300'
+                "
+              >
+                {{ cat }}
+              </button>
+            </div>
+          </div>
+
+          <hr class="border-neutral-100" />
+
+          <!-- Color Variant Filter -->
+          <div class="space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-[11px] font-bold tracking-[0.15em] uppercase text-[#212121]">
+                Warna
+              </h3>
+              <span v-if="selectedColors.length" class="text-[11px] text-neutral-400">
+                {{ selectedColors.join(', ') }}
+              </span>
+            </div>
+            <div class="flex flex-wrap gap-2.5">
+              <button
+                v-for="color in FILTER_COLORS"
+                :key="color.name"
+                type="button"
+                @click="toggleColorFilter(color.name)"
+                class="w-7 h-7 rounded-full p-[2.5px] flex items-center justify-center transition-all cursor-pointer"
+                :class="
+                  selectedColors.includes(color.name)
+                    ? 'ring-1.5 ring-[#212121] scale-105'
+                    : 'ring-1 ring-neutral-300 hover:ring-neutral-500'
+                "
+                :title="color.name"
+                :aria-label="`Filter color ${color.name}`"
+              >
+                <span
+                  class="w-full h-full rounded-full border border-black/10"
+                  :style="{ backgroundColor: color.hex }"
+                ></span>
+              </button>
+            </div>
+          </div>
+
+          <hr class="border-neutral-100" />
+
+          <!-- EU Size Filter (Only Stock > 0) -->
+          <div class="space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-[11px] font-bold tracking-[0.15em] uppercase text-[#212121]">
+                Ukuran (EU)
+              </h3>
+              <span class="text-[10px] text-neutral-400">Ready Stock</span>
+            </div>
+            <div class="grid grid-cols-5 gap-1.5">
+              <button
+                v-for="eu in FILTER_EU_SIZES"
+                :key="eu"
+                type="button"
+                @click="toggleArrayItem(selectedSizes, eu)"
+                class="py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer border"
+                :class="
+                  selectedSizes.includes(eu)
+                    ? 'bg-[#212121] text-white border-[#212121]'
+                    : 'bg-[#f8f7f4] text-[#212121] border-neutral-200/80 hover:border-[#212121]'
+                "
+              >
+                {{ eu }}
+              </button>
+            </div>
+          </div>
+
+          <hr class="border-neutral-100" />
+
+          <!-- Price Range Filter -->
+          <div class="space-y-3">
+            <h3 class="text-[11px] font-bold tracking-[0.15em] uppercase text-[#212121]">
+              Rentang Harga
+            </h3>
+            <div class="space-y-1.5">
+              <button
+                v-for="preset in pricePresets"
+                :key="preset.id"
+                type="button"
+                @click="applyPricePreset(preset)"
+                class="w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition-colors cursor-pointer"
+                :class="
+                  activePricePreset === preset.id
+                    ? 'bg-[#212121] text-white font-semibold'
+                    : 'bg-[#f8f7f4] text-neutral-700 hover:bg-[#efede7]'
+                "
+              >
+                {{ preset.label }}
+              </button>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2 pt-1">
+              <input
+                v-model.number="minPrice"
+                type="number"
+                min="0"
+                step="100000"
+                placeholder="Min (Rp)"
+                @input="activePricePreset = 'custom'"
+                class="w-full px-3 py-2 rounded-xl bg-[#f8f7f4] border border-neutral-200 text-xs text-[#212121] placeholder-neutral-400 focus:outline-none focus:border-[#212121]"
+              />
+              <input
+                v-model.number="maxPrice"
+                type="number"
+                min="0"
+                step="100000"
+                placeholder="Max (Rp)"
+                @input="activePricePreset = 'custom'"
+                class="w-full px-3 py-2 rounded-xl bg-[#f8f7f4] border border-neutral-200 text-xs text-[#212121] placeholder-neutral-400 focus:outline-none focus:border-[#212121]"
+              />
+            </div>
+          </div>
+        </motion.aside>
+      </AnimatePresence>
+
+      <!-- Right Column: Sneakers Grid & Pagination -->
+      <div class="flex-1 min-w-0">
+        <!-- Empty State -->
+        <div
+          v-if="paginatedSneakers.length === 0"
+          class="bg-white rounded-2xl border border-black/[0.04] py-20 px-6 text-center space-y-4"
+        >
+          <p class="font-serif text-3xl text-[#212121]">No Matching Sneakers Found</p>
+          <p class="text-xs sm:text-sm text-neutral-500 max-w-md mx-auto leading-relaxed">
+            Tidak ada varian sepatu dengan stok aktif yang cocok dengan kombinasi filter kamu saat ini. Coba kurangi beberapa filter ukuran atau warna.
+          </p>
+          <button
+            type="button"
+            @click="resetAllFilters"
+            class="mt-2 inline-block px-7 py-2.5 rounded-full bg-[#212121] text-white text-[11px] font-bold tracking-[0.14em] uppercase hover:bg-neutral-800 transition-colors cursor-pointer"
+          >
+            Reset All Filters
+          </button>
+        </div>
+
+        <!-- Product Grid -->
+        <div
+          v-else
+          class="grid grid-cols-1 sm:grid-cols-2 gap-3.5"
+          :class="desktopSidebarOpen ? 'xl:grid-cols-3' : 'lg:grid-cols-3 xl:grid-cols-4'"
+        >
+          <motion.article
+            v-for="(product, idx) in paginatedSneakers"
+            :key="product.id"
+            :initial="{ opacity: 0, y: 20 }"
+            :animate="{ opacity: 1, y: 0 }"
+            :transition="{ duration: 0.4, delay: Math.min(idx * 0.05, 0.25), ease: [0.22, 1, 0.36, 1] }"
+            class="bg-white rounded-2xl p-5 flex flex-col justify-between group relative border border-black/[0.03] hover:shadow-[0_14px_34px_rgba(0,0,0,0.06)] transition-shadow duration-300"
+          >
+            <!-- Top Row: Badge + Rating + Wishlist Like Button -->
+            <div class="flex items-center justify-between z-10">
+              <div class="flex items-center gap-2">
+                <span class="bg-[#eceae3] text-[#212121] text-[10px] font-bold tracking-[0.1em] uppercase px-2.5 py-1 rounded-full">
+                  {{ product.badge }}
+                </span>
+                <span class="text-[11px] font-semibold text-neutral-500">
+                  &starf; {{ product.rating.toFixed(1) }}
+                </span>
+              </div>
+
+              <!-- NOTE [AUTH-GUARD]: Activate login modal popup here when !authStore.isAuthenticated during Backend Phase -->
+              <motion.button
+                type="button"
+                :while-press="{ scale: 0.8 }"
+                @click="toggleWishlist(product)"
+                class="p-1.5 rounded-full text-neutral-400 hover:text-[#212121] transition-colors cursor-pointer"
+                :aria-label="`Like ${product.name}`"
+              >
+                <Heart
+                  class="w-4 h-4 transition-colors"
+                  :class="wishlistedIds.includes(product.id) ? 'fill-red-500 text-red-500' : ''"
+                  :stroke-width="1.7"
+                />
+              </motion.button>
+            </div>
+
+            <!-- Studio Sneaker Image + Interactive Colorway Crossfade -->
+            <div class="relative h-56 sm:h-60 my-3 rounded-xl overflow-hidden bg-[#f9f9f7] flex items-center justify-center">
+              <div class="w-full h-full flex items-center justify-center p-4">
+                <AnimatePresence mode="wait">
+                  <motion.img
+                    :key="activeVariant(product).color"
+                    :src="activeVariant(product).image"
+                    :alt="`${product.name} - ${activeVariant(product).color}`"
+                    loading="lazy"
+                    :initial="{ opacity: 0, scale: 0.96 }"
+                    :animate="{ opacity: 1, scale: 1 }"
+                    :exit="{ opacity: 0, scale: 0.96 }"
+                    :transition="{ duration: 0.22, ease: 'easeOut' }"
+                    class="w-full h-full object-contain mix-blend-multiply group-hover:scale-105 transition-transform duration-500 select-none"
+                  />
+                </AnimatePresence>
+              </div>
+
+              <!-- Quick-Add EU Size Overlay (Respects SKU Stock > 0) -->
+              <!-- NOTE [AUTH-GUARD]: Activate login modal popup here when !authStore.isAuthenticated during Backend Phase -->
+              <div
+                class="absolute inset-x-2.5 bottom-2.5 bg-white/95 backdrop-blur-md rounded-xl p-2.5 border border-black/[0.06] shadow-md translate-y-[120%] opacity-0 group-hover:translate-y-0 group-hover:opacity-100 transition-all duration-300 z-20"
+              >
+                <div class="flex items-center justify-between mb-1.5 px-0.5">
+                  <span class="text-[10px] font-bold tracking-[0.12em] uppercase text-neutral-500">
+                    Quick Add &mdash; EU
+                  </span>
+                  <span class="text-[10px] text-neutral-400">{{ product.category }}</span>
+                </div>
+                <div class="flex flex-wrap gap-1">
+                  <button
+                    v-for="sizeObj in product.sizes"
+                    :key="sizeObj.eu"
+                    type="button"
+                    :disabled="sizeObj.stock === 0"
+                    @click="quickAddToCart(product, sizeObj)"
+                    class="min-w-[34px] flex-1 py-1 rounded-md text-[11px] font-semibold transition-colors"
+                    :class="
+                      sizeObj.stock === 0
+                        ? 'text-neutral-300 line-through cursor-not-allowed bg-neutral-50'
+                        : 'text-[#212121] hover:bg-[#212121] hover:text-white bg-neutral-100/85 cursor-pointer'
+                    "
+                    :title="sizeObj.stock === 0 ? 'Out of stock' : `${sizeObj.stock} pairs left`"
+                  >
+                    {{ sizeObj.eu }}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Product Details: Brand, Title, Selected Color, Swatches & Price -->
+            <div class="pt-1">
+              <div class="flex items-center justify-between text-[10px] font-bold tracking-[0.14em] uppercase text-neutral-400 mb-0.5">
+                <span>{{ product.brand }}</span>
+                <span>{{ product.category }}</span>
+              </div>
+
+              <h2 class="text-xs font-bold tracking-[0.04em] uppercase text-[#212121] line-clamp-1">
+                {{ product.name }}
+              </h2>
+              <p class="text-xs text-neutral-500 mt-0.5">
+                {{ activeVariant(product).color }}
+              </p>
+
+              <div class="flex items-center justify-between mt-3.5">
+                <!-- Interactive Color Swatches -->
+                <div class="flex items-center gap-2">
+                  <button
+                    v-for="(variant, vIdx) in product.variants"
+                    :key="variant.color"
+                    type="button"
+                    @click="selectedVariantIndex[product.id] = vIdx"
+                    class="w-5 h-5 rounded-full p-[2px] flex items-center justify-center transition-all cursor-pointer"
+                    :class="
+                      currentVariantIdx(product) === vIdx
+                        ? 'ring-1 ring-[#212121]'
+                        : 'ring-1 ring-neutral-300 hover:ring-neutral-500'
+                    "
+                    :title="variant.color"
+                    :aria-label="`Select ${variant.color}`"
+                  >
+                    <span
+                      class="w-full h-full rounded-full border border-black/10"
+                      :style="{ backgroundColor: variant.hex }"
+                    ></span>
+                  </button>
+                </div>
+
+                <!-- Formatted Price -->
+                <span class="text-xs font-bold text-[#212121]">
+                  {{ formatRupiah(product.price) }}
+                </span>
+              </div>
+            </div>
+          </motion.article>
+        </div>
+
+        <!-- Pagination Controls -->
+        <div
+          v-if="totalPages > 1"
+          class="mt-10 flex items-center justify-center gap-2"
+        >
+          <button
+            type="button"
+            :disabled="currentPage === 1"
+            @click="changePage(currentPage - 1)"
+            class="w-9 h-9 rounded-full bg-white border border-black/10 flex items-center justify-center text-[#212121] disabled:opacity-35 hover:bg-[#212121] hover:text-white transition-colors cursor-pointer disabled:cursor-not-allowed"
+            aria-label="Previous page"
+          >
+            <ChevronLeft class="w-4 h-4" />
+          </button>
+
+          <button
+            v-for="page in totalPages"
+            :key="page"
+            type="button"
+            @click="changePage(page)"
+            class="w-9 h-9 rounded-full text-xs font-bold transition-colors cursor-pointer"
+            :class="
+              currentPage === page
+                ? 'bg-[#212121] text-white'
+                : 'bg-white border border-black/10 text-[#212121] hover:border-[#212121]'
+            "
+          >
+            {{ page }}
+          </button>
+
+          <button
+            type="button"
+            :disabled="currentPage === totalPages"
+            @click="changePage(currentPage + 1)"
+            class="w-9 h-9 rounded-full bg-white border border-black/10 flex items-center justify-center text-[#212121] disabled:opacity-35 hover:bg-[#212121] hover:text-white transition-colors cursor-pointer disabled:cursor-not-allowed"
+            aria-label="Next page"
+          >
+            <ChevronRight class="w-4 h-4" />
+          </button>
+        </div>
       </div>
     </div>
 
-    <!-- Products grid placeholder ready for API response -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-      <div
-        v-for="n in 8"
-        :key="n"
-        class="bg-white rounded-2xl border border-neutral-200/80 p-4 space-y-4 hover:shadow-md transition-shadow"
+    <!-- Mobile Filter Bottom Sheet / Drawer -->
+    <AnimatePresence>
+      <motion.div
+        v-if="mobileFilterOpen"
+        :initial="{ opacity: 0 }"
+        :animate="{ opacity: 1 }"
+        :exit="{ opacity: 0 }"
+        class="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs lg:hidden flex items-end justify-center"
+        @click.self="mobileFilterOpen = false"
       >
-        <div class="h-48 rounded-xl bg-neutral-100 flex items-center justify-center text-neutral-400">
-          <svg class="w-20 h-20" fill="currentColor" viewBox="0 0 24 24">
-            <path d="M21.5 15.5c-.83 0-1.5.67-1.5 1.5v.5H4v-1c0-.55-.45-1-1-1s-1 .45-1 1v2c0 .55.45 1 1 1h18c.55 0 1-.45 1-1v-2c0-.83-.67-1.5-1.5-1.5zM20 7.5c-1.38 0-2.5 1.12-2.5 2.5v1.2L14.7 9.8c-.38-.25-.86-.25-1.24 0L10.5 11.7V9c0-.55-.45-1-1-1s-1 .45-1 1v4.3L4.9 12c-.54-.36-1.28-.21-1.64.33-.36.54-.21 1.28.33 1.64l4 2.67c.38.25.86.25 1.24 0L12 14.5l3.17 2.14c.38.25.86.25 1.24 0l4.5-3.03c.67-.45 1.09-1.21 1.09-2.02V10c0-1.38-1.12-2.5-2.5-2.5z"/>
-          </svg>
-        </div>
-        <div>
-          <span class="text-xs uppercase font-semibold text-neutral-400">Stepora Edition</span>
-          <h3 class="font-bold text-neutral-900 text-sm">Stepora Stealth Core #0{{ n }}</h3>
-          <p class="text-sm font-black text-neutral-900 mt-2">Rp 1.499.000</p>
-        </div>
-      </div>
-    </div>
+        <motion.div
+          data-lenis-prevent
+          :initial="{ y: '100%' }"
+          :animate="{ y: 0 }"
+          :exit="{ y: '100%' }"
+          :transition="{ type: 'spring', stiffness: 340, damping: 32 }"
+          class="bg-[#f5f4f0] w-full max-h-[85vh] rounded-t-3xl flex flex-col overflow-hidden shadow-2xl"
+        >
+          <!-- Drawer Header -->
+          <div class="bg-white px-6 py-4 border-b border-neutral-200 flex items-center justify-between shrink-0">
+            <span class="text-xs font-bold tracking-[0.16em] uppercase text-[#212121]">
+              Filter Sneakers
+            </span>
+            <button
+              type="button"
+              @click="mobileFilterOpen = false"
+              class="p-1.5 rounded-full hover:bg-neutral-100 text-[#212121] cursor-pointer"
+              aria-label="Close filters"
+            >
+              <X class="w-4 h-4" />
+            </button>
+          </div>
+
+          <!-- Scrollable Filter Content -->
+          <div class="p-6 overflow-y-auto space-y-6 flex-1 bg-white">
+            <!-- Gender -->
+            <div class="space-y-2.5">
+              <h4 class="text-[11px] font-bold tracking-[0.15em] uppercase text-[#212121]">Gender</h4>
+              <div class="grid grid-cols-3 gap-2 bg-[#f5f4f0] p-1 rounded-xl">
+                <button
+                  v-for="g in genderOptions"
+                  :key="g.value"
+                  type="button"
+                  @click="setGenderFilter(g.value)"
+                  class="py-2 rounded-lg text-xs font-bold uppercase"
+                  :class="
+                    selectedGender === g.value
+                      ? 'bg-[#212121] text-white'
+                      : 'text-neutral-600'
+                  "
+                >
+                  {{ g.label }}
+                </button>
+              </div>
+            </div>
+
+            <!-- Brand -->
+            <div class="space-y-3">
+              <h4 class="text-[11px] font-bold tracking-[0.15em] uppercase text-[#212121]">Brand</h4>
+              <div class="grid grid-cols-2 gap-2.5">
+                <label
+                  v-for="brand in FILTER_BRANDS"
+                  :key="brand"
+                  class="flex items-center gap-2 text-xs text-neutral-700"
+                >
+                  <input
+                    v-model="selectedBrands"
+                    type="checkbox"
+                    :value="brand"
+                    class="w-4 h-4 rounded accent-[#212121]"
+                  />
+                  <span>{{ brand }}</span>
+                </label>
+              </div>
+            </div>
+
+            <!-- Category -->
+            <div class="space-y-3">
+              <h4 class="text-[11px] font-bold tracking-[0.15em] uppercase text-[#212121]">Tipe / Kategori</h4>
+              <div class="flex flex-wrap gap-2">
+                <button
+                  v-for="cat in FILTER_CATEGORIES"
+                  :key="cat"
+                  type="button"
+                  @click="toggleArrayItem(selectedCategories, cat)"
+                  class="px-3.5 py-1.5 rounded-full text-xs font-semibold border"
+                  :class="
+                    selectedCategories.includes(cat)
+                      ? 'bg-[#212121] text-white border-[#212121]'
+                      : 'bg-[#f5f4f0] text-neutral-700 border-transparent'
+                  "
+                >
+                  {{ cat }}
+                </button>
+              </div>
+            </div>
+
+            <!-- Color -->
+            <div class="space-y-3">
+              <h4 class="text-[11px] font-bold tracking-[0.15em] uppercase text-[#212121]">Warna</h4>
+              <div class="flex flex-wrap gap-3">
+                <button
+                  v-for="color in FILTER_COLORS"
+                  :key="color.name"
+                  type="button"
+                  @click="toggleColorFilter(color.name)"
+                  class="w-8 h-8 rounded-full p-[2.5px] flex items-center justify-center"
+                  :class="
+                    selectedColors.includes(color.name)
+                      ? 'ring-2 ring-[#212121]'
+                      : 'ring-1 ring-neutral-300'
+                  "
+                >
+                  <span
+                    class="w-full h-full rounded-full border border-black/10"
+                    :style="{ backgroundColor: color.hex }"
+                  ></span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Size -->
+            <div class="space-y-3">
+              <h4 class="text-[11px] font-bold tracking-[0.15em] uppercase text-[#212121]">Ukuran (EU)</h4>
+              <div class="grid grid-cols-5 gap-2">
+                <button
+                  v-for="eu in FILTER_EU_SIZES"
+                  :key="eu"
+                  type="button"
+                  @click="toggleArrayItem(selectedSizes, eu)"
+                  class="py-2 rounded-lg text-xs font-semibold border"
+                  :class="
+                    selectedSizes.includes(eu)
+                      ? 'bg-[#212121] text-white border-[#212121]'
+                      : 'bg-[#f8f7f4] text-[#212121] border-neutral-200'
+                  "
+                >
+                  {{ eu }}
+                </button>
+              </div>
+            </div>
+
+            <!-- Price -->
+            <div class="space-y-3">
+              <h4 class="text-[11px] font-bold tracking-[0.15em] uppercase text-[#212121]">Rentang Harga</h4>
+              <div class="space-y-2">
+                <button
+                  v-for="preset in pricePresets"
+                  :key="preset.id"
+                  type="button"
+                  @click="applyPricePreset(preset)"
+                  class="w-full text-left px-3.5 py-2.5 rounded-xl text-xs font-medium"
+                  :class="
+                    activePricePreset === preset.id
+                      ? 'bg-[#212121] text-white font-semibold'
+                      : 'bg-[#f8f7f4] text-neutral-700'
+                  "
+                >
+                  {{ preset.label }}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sticky Drawer Footer -->
+          <div class="bg-white p-4 border-t border-neutral-200 grid grid-cols-2 gap-3 shrink-0">
+            <button
+              type="button"
+              @click="resetAllFilters"
+              class="py-3 rounded-full border border-[#212121] text-[#212121] text-xs font-bold tracking-[0.12em] uppercase cursor-pointer"
+            >
+              Reset
+            </button>
+            <button
+              type="button"
+              @click="mobileFilterOpen = false"
+              class="py-3 rounded-full bg-[#212121] text-white text-xs font-bold tracking-[0.12em] uppercase cursor-pointer"
+            >
+              Show ({{ filteredSneakers.length }})
+            </button>
+          </div>
+        </motion.div>
+      </motion.div>
+    </AnimatePresence>
+
+    <!-- Floating Feedback Toast -->
+    <AnimatePresence>
+      <motion.div
+        v-if="toastText"
+        :initial="{ opacity: 0, y: 20, scale: 0.95 }"
+        :animate="{ opacity: 1, y: 0, scale: 1 }"
+        :exit="{ opacity: 0, y: 14, scale: 0.95 }"
+        class="fixed bottom-6 right-6 z-50 bg-[#212121] text-white px-5 py-3 rounded-full shadow-xl text-xs font-medium tracking-wide flex items-center gap-3"
+      >
+        <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+        <span>{{ toastText }}</span>
+        <router-link to="/cart" class="underline font-bold ml-1 hover:text-neutral-200">
+          View Bag
+        </router-link>
+      </motion.div>
+    </AnimatePresence>
   </div>
 </template>
 
 <script setup>
+import { ref, reactive, computed, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { motion, AnimatePresence } from 'motion-v';
+import { SlidersHorizontal, ChevronDown, ChevronLeft, ChevronRight, Heart, X } from 'lucide-vue-next';
+import { useCartStore } from '../stores/cart';
+import WordReveal from '../components/animations/WordReveal.vue';
+import {
+  CATALOG_SNEAKERS,
+  FILTER_BRANDS,
+  FILTER_CATEGORIES,
+  FILTER_COLORS,
+  FILTER_EU_SIZES,
+} from '../data/sneakers';
+
+const route = useRoute();
+const router = useRouter();
+const cartStore = useCartStore();
+
+const ITEMS_PER_PAGE = 9;
+
+const catalogTopRef = ref(null);
+const desktopSidebarOpen = ref(true);
+const mobileFilterOpen = ref(false);
+
+// Filter & Sort States
+const selectedGender = ref('all');
+const onlyNewArrivals = ref(false);
+const searchQuery = ref('');
+const selectedBrands = ref([]);
+const selectedCategories = ref([]);
+const selectedColors = ref([]);
+const selectedSizes = ref([]);
+const minPrice = ref(null);
+const maxPrice = ref(null);
+const activePricePreset = ref('all');
+const sortBy = ref('newest');
+const currentPage = ref(1);
+
+// Interactive Card States
+const selectedVariantIndex = reactive({});
+const wishlistedIds = ref(JSON.parse(localStorage.getItem('stepora_wishlist') || '[]'));
+const toastText = ref('');
+let toastTimer = null;
+
+const genderOptions = [
+  { label: 'All', value: 'all' },
+  { label: 'Men', value: 'men' },
+  { label: 'Women', value: 'women' },
+];
+
+const pricePresets = [
+  { id: 'all', label: 'Semua Harga', min: null, max: null },
+  { id: 'under_1500', label: 'Di bawah Rp 1.500.000', min: null, max: 1500000 },
+  { id: '1500_2200', label: 'Rp 1.500.000 – Rp 2.200.000', min: 1500000, max: 2200000 },
+  { id: 'above_2200', label: 'Di atas Rp 2.200.000', min: 2200000, max: null },
+];
+
+// Sync URL query parameters (from Navbar, Brands page, Search, or Homepage links)
+watch(
+  () => route.query,
+  (query) => {
+    if (query.gender === 'men' || query.gender === 'women') {
+      selectedGender.value = query.gender;
+    } else {
+      selectedGender.value = 'all';
+    }
+
+    onlyNewArrivals.value = query.collection === 'new' || query.sort === 'newest';
+
+    if (query.sort && ['newest', 'best_selling', 'price_asc', 'price_desc', 'rating_desc'].includes(query.sort)) {
+      sortBy.value = query.sort;
+    }
+
+    if (typeof query.q === 'string') {
+      searchQuery.value = query.q;
+    }
+
+    if (typeof query.brand === 'string') {
+      const matchedBrand = FILTER_BRANDS.find(
+        (b) => b.toLowerCase() === query.brand.toLowerCase()
+      );
+      if (matchedBrand) {
+        selectedBrands.value = [matchedBrand];
+      }
+    }
+
+    if (typeof query.category === 'string') {
+      const matchedCat = FILTER_CATEGORIES.find(
+        (c) => c.toLowerCase() === query.category.toLowerCase()
+      );
+      if (matchedCat) {
+        selectedCategories.value = [matchedCat];
+      }
+    }
+  },
+  { immediate: true }
+);
+
+const pageHeading = computed(() => {
+  if (route.query.collection === 'wishlist') {
+    return 'Saved Favorites';
+  }
+  if (onlyNewArrivals.value) {
+    return 'New Arrivals';
+  }
+  if (selectedBrands.value.length === 1 && !selectedCategories.value.length) {
+    return `${selectedBrands.value[0]} Sneakers`;
+  }
+  if (selectedGender.value === 'men') {
+    return "Men's Sneakers";
+  }
+  if (selectedGender.value === 'women') {
+    return "Women's Sneakers";
+  }
+  return 'Sneakers Catalog';
+});
+
+const pageSubtitle = computed(() => {
+  if (route.query.collection === 'wishlist') {
+    return 'Sepatu pilihan yang sudah kamu tandai ke daftar favorit.';
+  }
+  if (onlyNewArrivals.value) {
+    return 'Rilisan terbaru musim ini dari berbagai brand kurasi dengan ketersediaan stok ukuran real-time.';
+  }
+  return 'Explore curated multi-brand sneakers with real-time variant colorways and verified EU size availability.';
+});
+
+function setGenderFilter(val) {
+  selectedGender.value = val;
+  const nextQuery = { ...route.query };
+  if (val === 'all') {
+    delete nextQuery.gender;
+  } else {
+    nextQuery.gender = val;
+  }
+  router.replace({ path: '/products', query: nextQuery });
+}
+
+function toggleArrayItem(targetRefArray, item) {
+  const index = targetRefArray.indexOf(item);
+  if (index > -1) {
+    targetRefArray.splice(index, 1);
+  } else {
+    targetRefArray.push(item);
+  }
+}
+
+function toggleColorFilter(colorName) {
+  toggleArrayItem(selectedColors.value, colorName);
+
+  if (selectedColors.value.includes(colorName)) {
+    CATALOG_SNEAKERS.forEach((product) => {
+      const matchIdx = product.variants.findIndex((v) => v.colorGroup === colorName);
+      if (matchIdx !== -1) {
+        selectedVariantIndex[product.id] = matchIdx;
+      }
+    });
+  }
+}
+
+function applyPricePreset(preset) {
+  activePricePreset.value = preset.id;
+  minPrice.value = preset.min;
+  maxPrice.value = preset.max;
+}
+
+function countByBrand(brand) {
+  return CATALOG_SNEAKERS.filter((s) => s.brand === brand).length;
+}
+
+const filteredSneakers = computed(() => {
+  let list = CATALOG_SNEAKERS.filter((item) => {
+    if (route.query.collection === 'wishlist' && !wishlistedIds.value.includes(item.id)) {
+      return false;
+    }
+
+    if (onlyNewArrivals.value && !item.isNew) {
+      return false;
+    }
+
+    if (selectedGender.value === 'men' && item.gender !== 'men') {
+      return false;
+    }
+    if (selectedGender.value === 'women' && item.gender !== 'women') {
+      return false;
+    }
+
+    if (searchQuery.value) {
+      const q = searchQuery.value.toLowerCase();
+      const matchName = item.name.toLowerCase().includes(q);
+      const matchBrand = item.brand.toLowerCase().includes(q);
+      const matchCat = item.category.toLowerCase().includes(q);
+      if (!matchName && !matchBrand && !matchCat) {
+        return false;
+      }
+    }
+
+    if (selectedBrands.value.length > 0 && !selectedBrands.value.includes(item.brand)) {
+      return false;
+    }
+
+    if (selectedCategories.value.length > 0 && !selectedCategories.value.includes(item.category)) {
+      return false;
+    }
+
+    if (selectedColors.value.length > 0) {
+      const hasColor = item.variants.some((v) => selectedColors.value.includes(v.colorGroup));
+      if (!hasColor) {
+        return false;
+      }
+    }
+
+    if (selectedSizes.value.length > 0) {
+      const hasAvailableSize = item.sizes.some(
+        (s) => selectedSizes.value.includes(s.eu) && s.stock > 0
+      );
+      if (!hasAvailableSize) {
+        return false;
+      }
+    }
+
+    if (typeof minPrice.value === 'number' && !Number.isNaN(minPrice.value) && item.price < minPrice.value) {
+      return false;
+    }
+    if (typeof maxPrice.value === 'number' && !Number.isNaN(maxPrice.value) && maxPrice.value > 0 && item.price > maxPrice.value) {
+      return false;
+    }
+
+    return true;
+  });
+
+  list = [...list].sort((a, b) => {
+    if (sortBy.value === 'price_asc') {
+      return a.price - b.price;
+    }
+    if (sortBy.value === 'price_desc') {
+      return b.price - a.price;
+    }
+    if (sortBy.value === 'best_selling') {
+      return b.soldCount - a.soldCount;
+    }
+    if (sortBy.value === 'rating_desc') {
+      return b.rating - a.rating;
+    }
+    return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+  });
+
+  return list;
+});
+
+watch(
+  [selectedGender, onlyNewArrivals, searchQuery, selectedBrands, selectedCategories, selectedColors, selectedSizes, minPrice, maxPrice, sortBy],
+  () => {
+    currentPage.value = 1;
+  },
+  { deep: true }
+);
+
+const totalPages = computed(() => Math.max(1, Math.ceil(filteredSneakers.value.length / ITEMS_PER_PAGE)));
+
+const paginatedSneakers = computed(() => {
+  const start = (currentPage.value - 1) * ITEMS_PER_PAGE;
+  return filteredSneakers.value.slice(start, start + ITEMS_PER_PAGE);
+});
+
+const activeFilterCount = computed(() => {
+  let count =
+    selectedBrands.value.length +
+    selectedCategories.value.length +
+    selectedColors.value.length +
+    selectedSizes.value.length;
+  if (selectedGender.value !== 'all') {
+    count += 1;
+  }
+  if (minPrice.value || maxPrice.value) {
+    count += 1;
+  }
+  if (searchQuery.value) {
+    count += 1;
+  }
+  return count;
+});
+
+const activeFilterChips = computed(() => {
+  const chips = [];
+
+  if (selectedGender.value !== 'all') {
+    chips.push({
+      key: `gender-${selectedGender.value}`,
+      label: selectedGender.value === 'men' ? 'Men' : 'Women',
+      remove: () => setGenderFilter('all'),
+    });
+  }
+
+  if (searchQuery.value) {
+    chips.push({
+      key: `q-${searchQuery.value}`,
+      label: `"${searchQuery.value}"`,
+      remove: () => {
+        searchQuery.value = '';
+      },
+    });
+  }
+
+  selectedBrands.value.forEach((brand) => {
+    chips.push({
+      key: `brand-${brand}`,
+      label: brand,
+      remove: () => toggleArrayItem(selectedBrands.value, brand),
+    });
+  });
+
+  selectedCategories.value.forEach((cat) => {
+    chips.push({
+      key: `cat-${cat}`,
+      label: cat,
+      remove: () => toggleArrayItem(selectedCategories.value, cat),
+    });
+  });
+
+  selectedColors.value.forEach((col) => {
+    chips.push({
+      key: `col-${col}`,
+      label: col,
+      remove: () => toggleColorFilter(col),
+    });
+  });
+
+  selectedSizes.value.forEach((eu) => {
+    chips.push({
+      key: `eu-${eu}`,
+      label: `EU ${eu}`,
+      remove: () => toggleArrayItem(selectedSizes.value, eu),
+    });
+  });
+
+  if (minPrice.value || maxPrice.value) {
+    chips.push({
+      key: 'price-range',
+      label: `${minPrice.value ? formatRupiah(minPrice.value) : 'Rp 0'} – ${maxPrice.value ? formatRupiah(maxPrice.value) : 'Max'}`,
+      remove: () => {
+        minPrice.value = null;
+        maxPrice.value = null;
+        activePricePreset.value = 'all';
+      },
+    });
+  }
+
+  return chips;
+});
+
+function resetAllFilters() {
+  searchQuery.value = '';
+  selectedBrands.value = [];
+  selectedCategories.value = [];
+  selectedColors.value = [];
+  selectedSizes.value = [];
+  minPrice.value = null;
+  maxPrice.value = null;
+  activePricePreset.value = 'all';
+  selectedGender.value = 'all';
+  onlyNewArrivals.value = false;
+  router.replace({ path: '/products' });
+}
+
+function currentVariantIdx(product) {
+  return selectedVariantIndex[product.id] ?? 0;
+}
+
+function activeVariant(product) {
+  return product.variants[currentVariantIdx(product)] || product.variants[0];
+}
+
+function toggleWishlist(product) {
+  const idx = wishlistedIds.value.indexOf(product.id);
+  if (idx > -1) {
+    wishlistedIds.value.splice(idx, 1);
+    showToast(`Removed ${product.name} from favorites`);
+  } else {
+    wishlistedIds.value.push(product.id);
+    showToast(`Saved ${product.name} to favorites`);
+  }
+  localStorage.setItem('stepora_wishlist', JSON.stringify(wishlistedIds.value));
+}
+
+function quickAddToCart(product, sizeObj) {
+  if (sizeObj.stock <= 0) {
+    return;
+  }
+  const variant = activeVariant(product);
+  cartStore.addItem(
+    {
+      id: product.id,
+      name: product.name,
+      brand: product.brand,
+      price: product.price,
+      image: variant.image,
+    },
+    sizeObj.eu,
+    variant.color
+  );
+  showToast(`Added ${product.name} (${variant.color}, EU ${sizeObj.eu})`);
+}
+
+function showToast(msg) {
+  toastText.value = msg;
+  if (toastTimer) {
+    clearTimeout(toastTimer);
+  }
+  toastTimer = setTimeout(() => {
+    toastText.value = '';
+  }, 3000);
+}
+
+function changePage(page) {
+  currentPage.value = page;
+  catalogTopRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function formatRupiah(value) {
+  return new Intl.NumberFormat('id-ID', {
+    style: 'currency',
+    currency: 'IDR',
+    maximumFractionDigits: 0,
+  }).format(value);
+}
 </script>
