@@ -63,13 +63,14 @@
           </router-link>
         </div>
 
-        <!-- Center: Minimalist Tracked Navigation Links -->
+        <!-- Center: Primary Page Navigation (HOME, CATALOG, NEW ARRIVALS, BRANDS) -->
         <nav class="hidden md:flex items-center gap-8 text-[11px] font-semibold tracking-[0.14em] uppercase text-[#212121]">
           <router-link
             v-for="item in navLinks"
             :key="item.label"
             :to="item.to"
-            class="relative py-1 hover:opacity-70 transition-opacity after:content-[''] after:absolute after:bottom-0 after:left-0 after:w-0 hover:after:w-full after:h-[1.5px] after:bg-[#212121] after:transition-all after:duration-300"
+            class="relative py-1 hover:opacity-70 transition-opacity after:content-[''] after:absolute after:bottom-0 after:left-0 after:h-[1.5px] after:bg-[#212121] after:transition-all after:duration-300"
+            :class="isLinkActive(item) ? 'after:w-full' : 'after:w-0 hover:after:w-full'"
           >
             {{ item.label }}
           </router-link>
@@ -226,7 +227,7 @@
               <ChevronRight class="w-4 h-4 text-neutral-400" />
             </router-link>
 
-            <div class="pt-2 flex items-center gap-2.5">
+            <div v-if="!authStore.isAuthenticated" class="pt-2 flex items-center gap-2.5">
               <router-link
                 to="/login"
                 @click="mobileMenuOpen = false"
@@ -242,6 +243,19 @@
                 Register
               </router-link>
             </div>
+            <div v-else class="pt-2 flex items-center justify-between border-t border-neutral-100">
+              <div>
+                <p class="text-xs font-bold text-[#212121]">{{ authStore.user?.username }}</p>
+                <p class="text-[11px] text-neutral-400 normal-case tracking-normal">{{ authStore.user?.email }}</p>
+              </div>
+              <button
+                type="button"
+                @click="handleLogout(); mobileMenuOpen = false;"
+                class="px-4 py-2 rounded-full bg-red-50 text-red-600 text-[11px] font-bold tracking-[0.12em] uppercase cursor-pointer"
+              >
+                Sign Out
+              </button>
+            </div>
           </nav>
         </motion.div>
       </AnimatePresence>
@@ -251,22 +265,44 @@
 
 <script setup>
 import { ref, nextTick, onMounted, onBeforeUnmount } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRouter, useRoute } from 'vue-router';
 import { motion, AnimatePresence } from 'motion-v';
 import { ChevronLeft, ChevronRight, Search, ShoppingBag, Heart, User, LogOut, Menu, X } from 'lucide-vue-next';
 import { useCartStore } from '../stores/cart';
 import { useAuthStore } from '../stores/auth';
 
 const router = useRouter();
+const route = useRoute();
 const cartStore = useCartStore();
 const authStore = useAuthStore();
 
 const navLinks = [
-  { label: 'New Arrivals', to: '/products?sort=newest' },
-  { label: 'Shop All', to: '/products' },
-  { label: 'Men', to: '/products?gender=men' },
-  { label: 'Women', to: '/products?gender=women' },
+  { key: 'home', label: 'Home', to: '/' },
+  { key: 'catalog', label: 'Catalog', to: '/products' },
+  { key: 'new', label: 'New Arrivals', to: '/products?collection=new' },
+  { key: 'brands', label: 'Brands', to: '/brands' },
 ];
+
+function isLinkActive(item) {
+  if (item.key === 'home') {
+    return route.path === '/';
+  }
+  if (item.key === 'brands') {
+    return route.path === '/brands';
+  }
+  if (item.key === 'new') {
+    return route.path === '/products' && (route.query.collection === 'new' || route.query.sort === 'newest');
+  }
+  if (item.key === 'catalog') {
+    return (
+      route.path === '/products' &&
+      route.query.collection !== 'new' &&
+      route.query.collection !== 'wishlist' &&
+      route.query.sort !== 'newest'
+    );
+  }
+  return false;
+}
 
 const announcements = [
   'Due to increased demand on limited sneaker drops, orders ship within 1–3 business days.',
