@@ -222,32 +222,32 @@ const heroSlides = [
     id: 1,
     tag: 'ALL NEW DASHER NZ COLLECTION',
     callout: 'EVER HAVE\nA CLOUD HUG\nYOUR FEET?',
-    leftImage: 'https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?auto=format&fit=crop&w=1200&q=85',
-    rightImage: 'https://images.unsplash.com/photo-1595950653106-6c9ebd614d3a?auto=format&fit=crop&w=1500&q=85',
+    leftImage: 'https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?auto=format&fit=crop&w=800&q=75',
+    rightImage: 'https://images.unsplash.com/photo-1595950653106-6c9ebd614d3a?auto=format&fit=crop&w=1000&q=75',
     headline: 'Wildly Comfortable. Super Natural.',
   },
   {
     id: 2,
     tag: 'AERO PULSE PERFORMANCE DROP',
     callout: 'LIGHTER THAN\nYOUR MORNING\nSTRIDE.',
-    leftImage: 'https://images.unsplash.com/photo-1529139574466-a303027c1d8b?auto=format&fit=crop&w=1200&q=85',
-    rightImage: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=1500&q=85',
+    leftImage: 'https://images.unsplash.com/photo-1529139574466-a303027c1d8b?auto=format&fit=crop&w=800&q=75',
+    rightImage: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=1000&q=75',
     headline: 'Engineered Cushioning.',
   },
   {
     id: 3,
     tag: 'CLOUD CRUISER EVERYDAY SERIES',
     callout: 'ZERO BREAK-IN.\nALL DAY\nSOFTNESS.',
-    leftImage: 'https://images.unsplash.com/photo-1483985988355-763728e1935b?auto=format&fit=crop&w=1200&q=85',
-    rightImage: 'https://images.unsplash.com/photo-1600185365483-26d7a4cc7519?auto=format&fit=crop&w=1500&q=85',
+    leftImage: 'https://images.unsplash.com/photo-1483985988355-763728e1935b?auto=format&fit=crop&w=800&q=75',
+    rightImage: 'https://images.unsplash.com/photo-1600185365483-26d7a4cc7519?auto=format&fit=crop&w=1000&q=75',
     headline: 'Clean Monochrome Silhouettes.',
   },
   {
     id: 4,
     tag: 'TERRA STRIDE NATURAL KNIT',
     callout: 'BREATHABLE\nKNIT FOR\nEVERY MILE.',
-    leftImage: 'https://images.unsplash.com/photo-1509631179647-0177331693ae?auto=format&fit=crop&w=1200&q=85',
-    rightImage: 'https://images.unsplash.com/photo-1606107557195-0e29a4b5b4aa?auto=format&fit=crop&w=1500&q=85',
+    leftImage: 'https://images.unsplash.com/photo-1509631179647-0177331693ae?auto=format&fit=crop&w=800&q=75',
+    rightImage: 'https://images.unsplash.com/photo-1606107557195-0e29a4b5b4aa?auto=format&fit=crop&w=1000&q=75',
     headline: 'Built For Street & Trail.',
   },
 ];
@@ -302,7 +302,6 @@ function preloadSlideImages() {
 }
 
 onMounted(() => {
-  preloadSlideImages();
   startAutoSlide();
 
   gsapCtx = gsap.context(() => {
