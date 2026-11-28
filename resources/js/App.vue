@@ -4,7 +4,7 @@
     <main class="flex-1">
       <router-view />
     </main>
-    <Footer />
+    <Footer v-if="currentRoute.name === 'home'" />
   </div>
 </template>
 
