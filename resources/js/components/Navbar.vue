@@ -1,7 +1,10 @@
 <template>
-  <div class="relative z-50">
-    <!-- Top Dark Announcement Bar -->
-    <div class="bg-[#212121] text-white h-9 px-3 sm:px-6 flex items-center justify-between text-[11px] tracking-wide">
+  <div :class="['z-50', isHomePage ? 'relative' : 'sticky top-0']">
+    <!-- Top Dark Announcement Bar: only displayed on Home page -->
+    <div
+      v-if="isHomePage"
+      class="bg-[#212121] text-white h-9 px-3 sm:px-6 flex items-center justify-between text-[11px] tracking-wide"
+    >
       <button
         type="button"
         @click="prevAnnouncement"
@@ -36,8 +39,20 @@
       </button>
     </div>
 
+    <!-- Invisible Flow Spacer on Home to preserve layout spacing when navbar is fixed -->
+    <div v-if="isHomePage" class="h-14 pt-2.5 invisible pointer-events-none" aria-hidden="true"></div>
+
     <!-- Floating Pill / Contained Header Bar -->
-    <header class="sticky top-2.5 z-50 px-4 sm:px-7 pt-2.5">
+    <header
+      class="px-4 sm:px-7 pt-2.5 transition-all duration-300 ease-in-out"
+      :class="[
+        isHomePage ? 'fixed left-0 right-0 z-50' : 'relative z-50',
+        isHomePage && isNavbarHidden
+          ? '-translate-y-full opacity-0 pointer-events-none'
+          : 'translate-y-0 opacity-100 pointer-events-auto'
+      ]"
+      :style="isHomePage ? { top: isScrolled ? '0px' : '36px' } : {}"
+    >
       <motion.div
         :initial="{ opacity: 0, y: -14 }"
         :animate="{ opacity: 1, y: 0 }"
@@ -56,17 +71,17 @@
             <Menu v-else class="w-5 h-5" />
           </button>
 
-          <router-link to="/" class="group flex items-center select-none" aria-label="Stepora Home">
+          <router-link :to="isHomePage ? '/' : '/products'" class="group flex items-center select-none" aria-label="Stepora Home">
             <span class="font-serif italic text-[26px] sm:text-[28px] leading-none tracking-tight text-[#212121] group-hover:opacity-75 transition-opacity">
               stepora
             </span>
           </router-link>
         </div>
 
-        <!-- Center: Primary Page Navigation (HOME, CATALOG, NEW ARRIVALS, BRANDS) -->
+        <!-- Center: Primary Page Navigation (Shows Home only on landing, hidden on inner pages) -->
         <nav class="hidden md:flex items-center gap-8 text-[11px] font-semibold tracking-[0.14em] uppercase text-[#212121]">
           <router-link
-            v-for="item in navLinks"
+            v-for="item in visibleNavLinks"
             :key="item.label"
             :to="item.to"
             class="relative py-1 hover:opacity-70 transition-opacity after:content-[''] after:absolute after:bottom-0 after:left-0 after:h-[1.5px] after:bg-[#212121] after:transition-all after:duration-300"
@@ -77,8 +92,11 @@
         </nav>
 
         <!-- Right: Search, Wishlist, Account, Cart Icons -->
-        <div class="flex items-center gap-1 sm:gap-1.5">
+        <!-- Right: Actions & Navigation -->
+        <div class="flex items-center gap-1 sm:gap-2">
+          <!-- Search button: only shown on inner pages (hidden on home) -->
           <motion.button
+            v-if="route.path !== '/' && route.name !== 'home'"
             type="button"
             :while-hover="{ scale: 1.08 }"
             :while-press="{ scale: 0.92 }"
@@ -89,77 +107,21 @@
             <Search class="w-[18px] h-[18px]" :stroke-width="1.7" />
           </motion.button>
 
+          <!-- User Profile & Address Icon: moved from Orders page (shown on inner pages) -->
           <router-link
-            to="/products?collection=wishlist"
-            class="hidden sm:inline-flex p-2 rounded-full text-[#212121] hover:bg-neutral-100 transition-colors"
-            title="Saved Favorites"
-          >
-            <Heart class="w-[18px] h-[18px]" :stroke-width="1.7" />
-          </router-link>
-
-          <!-- User Account / Login Link -->
-          <div v-if="authStore.isAuthenticated" class="relative flex items-center">
-            <button
-              type="button"
-              @click="accountMenuOpen = !accountMenuOpen"
-              class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-[#212121] hover:bg-neutral-100 transition-colors cursor-pointer"
-              title="Account"
-            >
-              <User class="w-[18px] h-[18px]" :stroke-width="1.7" />
-              <span class="hidden lg:inline text-[11px] font-semibold tracking-wide max-w-[90px] truncate">
-                {{ authStore.user?.username || 'Account' }}
-              </span>
-            </button>
-
-            <AnimatePresence>
-              <motion.div
-                v-if="accountMenuOpen"
-                :initial="{ opacity: 0, y: 8, scale: 0.96 }"
-                :animate="{ opacity: 1, y: 0, scale: 1 }"
-                :exit="{ opacity: 0, y: 6, scale: 0.96 }"
-                :transition="{ duration: 0.18 }"
-                class="absolute right-0 top-11 w-48 bg-white rounded-xl border border-black/[0.06] shadow-xl p-2 z-50"
-              >
-                <div class="px-3 py-2 border-b border-neutral-100">
-                  <p class="text-xs font-bold text-[#212121] truncate">{{ authStore.user?.username }}</p>
-                  <p class="text-[11px] text-neutral-400 truncate">{{ authStore.user?.email }}</p>
-                </div>
-                <router-link
-                  to="/profile"
-                  @click="accountMenuOpen = false"
-                  class="mt-1 w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-[#212121] hover:bg-neutral-100 transition-colors"
-                >
-                  <span>My Profile &amp; Address</span>
-                </router-link>
-                <router-link
-                  to="/orders"
-                  @click="accountMenuOpen = false"
-                  class="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-[#212121] hover:bg-neutral-100 transition-colors"
-                >
-                  <span>My Orders</span>
-                </router-link>
-                <button
-                  type="button"
-                  @click="handleLogout"
-                  class="mt-1 w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
-                >
-                  <LogOut class="w-3.5 h-3.5" />
-                  <span>Sign Out</span>
-                </button>
-              </motion.div>
-            </AnimatePresence>
-          </div>
-
-          <router-link
-            v-else
-            to="/login"
-            class="p-2 rounded-full text-[#212121] hover:bg-neutral-100 transition-colors"
-            title="Sign In / Register"
+            v-if="route.path !== '/' && route.name !== 'home'"
+            to="/profile"
+            class="p-2 rounded-full transition-colors"
+            :class="route.path === '/profile' ? 'bg-[#212121] text-white' : 'text-[#212121] hover:bg-neutral-100'"
+            title="Pengaturan Profil & Alamat"
+            aria-label="Pengaturan Profil & Alamat"
           >
             <User class="w-[18px] h-[18px]" :stroke-width="1.7" />
           </router-link>
 
+          <!-- Cart / Shopping Bag button: hidden on home page -->
           <router-link
+            v-if="route.path !== '/' && route.name !== 'home'"
             to="/cart"
             class="relative p-2 rounded-full text-[#212121] hover:bg-neutral-100 transition-colors"
             title="Shopping Bag"
@@ -178,6 +140,15 @@
                 {{ cartStore.totalCount }}
               </motion.span>
             </AnimatePresence>
+          </router-link>
+
+          <!-- On Home: prominent "Jelajahi" button -->
+          <router-link
+            v-if="route.path === '/' || route.name === 'home'"
+            to="/products"
+            class="px-5 py-2 rounded-full bg-[#212121] text-white text-[11px] font-bold tracking-[0.14em] uppercase hover:bg-neutral-800 transition-all cursor-pointer shadow-xs"
+          >
+            Jelajahi
           </router-link>
         </div>
       </motion.div>
@@ -231,7 +202,7 @@
         >
           <nav class="flex flex-col gap-3 text-xs font-semibold tracking-[0.14em] uppercase text-[#212121]">
             <router-link
-              v-for="item in navLinks"
+              v-for="item in visibleNavLinks"
               :key="item.label"
               :to="item.to"
               @click="mobileMenuOpen = false"
@@ -278,10 +249,10 @@
 </template>
 
 <script setup>
-import { ref, nextTick, onMounted, onBeforeUnmount } from 'vue';
+import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { motion, AnimatePresence } from 'motion-v';
-import { ChevronLeft, ChevronRight, Search, ShoppingBag, Heart, User, LogOut, Menu, X } from 'lucide-vue-next';
+import { ChevronLeft, ChevronRight, ChevronDown, Search, ShoppingBag, User, LogOut, Menu, X } from 'lucide-vue-next';
 import { useCartStore } from '../stores/cart';
 import { useAuthStore } from '../stores/auth';
 
@@ -297,6 +268,15 @@ const navLinks = [
   { key: 'brands', label: 'Brands', to: '/brands' },
   { key: 'orders', label: 'Orders', to: '/orders' },
 ];
+
+const isHomePage = computed(() => route.path === '/' || route.name === 'home');
+
+const visibleNavLinks = computed(() => {
+  if (!isHomePage.value) {
+    return navLinks.filter((item) => item.key !== 'home');
+  }
+  return navLinks;
+});
 
 function isLinkActive(item) {
   if (item.key === 'home') {
@@ -336,6 +316,73 @@ const mobileMenuOpen = ref(false);
 const accountMenuOpen = ref(false);
 let announcementTimer = null;
 
+// Home-page dynamic scroll-hide and stop-reveal state
+const scrollY = ref(0);
+const isNavbarHidden = ref(false);
+let lastScrollY = 0;
+let scrollStopTimer = null;
+
+const isScrolled = computed(() => scrollY.value > 36);
+
+function handleScroll() {
+  const currentScrollY = window.scrollY;
+  const delta = currentScrollY - lastScrollY;
+  scrollY.value = currentScrollY;
+
+  // Only apply on Home page
+  if (!isHomePage.value || mobileMenuOpen.value) {
+    isNavbarHidden.value = false;
+    lastScrollY = currentScrollY;
+    return;
+  }
+
+  // At the top of the page (within announcement bar area), navbar is always visible
+  if (currentScrollY <= 40) {
+    isNavbarHidden.value = false;
+    if (scrollStopTimer) {
+      clearTimeout(scrollStopTimer);
+      scrollStopTimer = null;
+    }
+    lastScrollY = currentScrollY;
+    return;
+  }
+
+  // Clear previous stop timer
+  if (scrollStopTimer) {
+    clearTimeout(scrollStopTimer);
+  }
+
+  // When scrolling DOWN: hide navbar
+  if (delta > 4) {
+    isNavbarHidden.value = true;
+  }
+  // When scrolling UP: reveal navbar
+  else if (delta < -4) {
+    isNavbarHidden.value = false;
+  }
+
+  // When scrolling stops: reveal navbar smoothly
+  scrollStopTimer = setTimeout(() => {
+    isNavbarHidden.value = false;
+  }, 250);
+
+  lastScrollY = currentScrollY;
+}
+
+watch(
+  () => route.path,
+  (newPath) => {
+    isNavbarHidden.value = false;
+    if (scrollStopTimer) {
+      clearTimeout(scrollStopTimer);
+      scrollStopTimer = null;
+    }
+    if (newPath === '/') {
+      searchOpen.value = false;
+    }
+  }
+);
+
 function nextAnnouncement() {
   activeAnnouncementIndex.value = (activeAnnouncementIndex.value + 1) % announcements.length;
 }
@@ -369,12 +416,19 @@ function handleLogout() {
 }
 
 onMounted(() => {
+  scrollY.value = window.scrollY;
+  lastScrollY = window.scrollY;
+  window.addEventListener('scroll', handleScroll, { passive: true });
   announcementTimer = setInterval(() => {
     nextAnnouncement();
   }, 6000);
 });
 
 onBeforeUnmount(() => {
+  window.removeEventListener('scroll', handleScroll);
+  if (scrollStopTimer) {
+    clearTimeout(scrollStopTimer);
+  }
   if (announcementTimer) {
     clearInterval(announcementTimer);
   }
