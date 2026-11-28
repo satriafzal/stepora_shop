@@ -124,6 +124,20 @@
                   <p class="text-xs font-bold text-[#212121] truncate">{{ authStore.user?.username }}</p>
                   <p class="text-[11px] text-neutral-400 truncate">{{ authStore.user?.email }}</p>
                 </div>
+                <router-link
+                  to="/profile"
+                  @click="accountMenuOpen = false"
+                  class="mt-1 w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-[#212121] hover:bg-neutral-100 transition-colors"
+                >
+                  <span>My Profile &amp; Address</span>
+                </router-link>
+                <router-link
+                  to="/orders"
+                  @click="accountMenuOpen = false"
+                  class="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-[#212121] hover:bg-neutral-100 transition-colors"
+                >
+                  <span>My Orders</span>
+                </router-link>
                 <button
                   type="button"
                   @click="handleLogout"
@@ -281,6 +295,7 @@ const navLinks = [
   { key: 'catalog', label: 'Catalog', to: '/products' },
   { key: 'new', label: 'New Arrivals', to: '/products?collection=new' },
   { key: 'brands', label: 'Brands', to: '/brands' },
+  { key: 'orders', label: 'Orders', to: '/orders' },
 ];
 
 function isLinkActive(item) {
@@ -289,6 +304,9 @@ function isLinkActive(item) {
   }
   if (item.key === 'brands') {
     return route.path === '/brands';
+  }
+  if (item.key === 'orders') {
+    return route.path.startsWith('/orders') || route.path === '/profile';
   }
   if (item.key === 'new') {
     return route.path === '/products' && (route.query.collection === 'new' || route.query.sort === 'newest');
