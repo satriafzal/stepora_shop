@@ -3,8 +3,6 @@
     <!-- Top Breadcrumb -->
     <div class="flex items-center justify-between text-xs text-neutral-500">
       <div class="flex items-center gap-2">
-        <router-link to="/" class="hover:text-[#212121] transition-colors">Home</router-link>
-        <span>/</span>
         <router-link to="/products" class="hover:text-[#212121] transition-colors">Catalog</router-link>
         <span>/</span>
         <span class="text-[#212121] font-medium truncate max-w-[180px] sm:max-w-xs">{{ sneaker.name }}</span>
