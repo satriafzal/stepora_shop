@@ -6,8 +6,6 @@
         <div class="space-y-3 max-w-2xl">
           <!-- Breadcrumb -->
           <nav class="flex items-center gap-2 text-[11px] font-semibold tracking-[0.14em] uppercase text-neutral-400">
-            <router-link to="/" class="hover:text-[#212121] transition-colors">Home</router-link>
-            <span>/</span>
             <span class="text-[#212121]">{{ pageHeading }}</span>
           </nav>
 
