@@ -75,14 +75,17 @@ Aplikasi web e-commerce khusus penjualan sepatu sneakers yang menyediakan katalo
 
 ### 3.5 Checkout & Pembayaran
 * **Ringkasan Alamat:** Pilih dari buku alamat tersimpan atau tambah alamat baru.
-* **Pengiriman:** Pilih layanan kurir (misal: Reguler, Express, Same Day) beserta estimasi ongkos kirim.
-* **Voucher / Promo:** Input kode voucher dan klik *Terapkan*. Sistem memvalidasi status aktif, masa berlaku, minimal belanja, dan sisa kuota.
-* **Metode Pembayaran:** Mendukung Transfer Bank (manual upload bukti bayar) dan/atau integrasi Payment Gateway (Virtual Account, QRIS, E-Wallet — opsional sesuai konfigurasi).
+* **Pengiriman:** Pilih layanan kurir (misal: Reguler, Express, Next Day) beserta estimasi ongkos kirim.
+* **Voucher / Promo:** Input kode voucher (misal: `STEPORA10`, `WELCOME50`, `SNEAKER150`) dan klik *Terapkan*. Sistem memvalidasi status aktif, masa berlaku, minimal belanja, dan sisa kuota.
+* **Metode Pembayaran (Sederhana & Cepat):**
+  * **QRIS:** Menampilkan modal QR code dinamis instan dengan batas waktu bayar **5 menit**. Begitu dibayar atau disimulasikan sukses, langsung dialihkan ke halaman Pembayaran Berhasil (`/payment/success/:code`). Jika lewat batas waktu 5 menit, pesanan otomatis berstatus gagal/batal (`cancelled`).
+  * **Bank Virtual Account (BCA, BNI, BRI, Mandiri):** User diarahkan ke halaman Virtual Account (`/payment/va/:code`) yang menampilkan nomor VA, total tagihan, petunjuk transfer ATM/m-Banking, dan hitung mundur **5 menit**. Jika lewat 5 menit, pesanan otomatis gagal/batal (`cancelled`).
+  * *Catatan:* Alur upload bukti transfer manual ditiadakan agar checkout seamless dan tidak merepotkan pembeli.
 * **Snapshot Data:** Saat pesanan dibuat, data alamat pengiriman, nama produk, detail varian, dan harga **wajib disimpan sebagai snapshot** di tabel pesanan agar tidak berubah jika produk/alamat diedit di kemudian hari.
 
 ### 3.6 Pelacakan Pesanan & Ulasan
-* **Daftar & Detail Pesanan:** Menampilkan daftar transaksi dengan filter status, detail item, rincian biaya, nomor resi, dan *timeline* status.
-* **Upload Bukti Bayar:** Khusus status `pending_payment` (pembayaran manual), user dapat mengunggah gambar bukti transfer.
+* **Daftar & Detail Pesanan:** Menampilkan daftar transaksi dengan filter tab status (`pending_payment`, `processing`, `shipped`, `completed`, `cancelled`), detail item, rincian biaya, nomor resi, dan *timeline* status.
+* **Lanjutkan Pembayaran:** Jika status masih `pending_payment` dan belum kadaluarsa, user dapat membuka kembali modal QRIS atau membuka halaman Virtual Account untuk melunasi.
 * **Konfirmasi Pesanan Diterima:** Khusus status `shipped`, user dapat menekan tombol *"Pesanan Diterima"* untuk mengubah status menjadi `completed`.
 * **Ulasan & Rating (Verified Buyer):**
   * Hanya bisa dilakukan untuk item pada pesanan berstatus `completed` (1 ulasan per item pesanan).
@@ -135,22 +138,19 @@ Aplikasi web e-commerce khusus penjualan sepatu sneakers yang menyediakan katalo
 ### 5.1 State Machine Status Pesanan
 
 ```text
-[pending_payment] ──(Upload Bukti / Manual)──> [waiting_verification]
-        │                                                │
-        │ (Payment Gateway Sukses)             (Admin Verifikasi OK)
-        ├──────────────────────────────┐                 │
-        │                              ▼                 ▼
-        │                                        [processing]
-        │                                                │
-        │                                     (Admin Input Resi)
-        │                                                ▼
-        │                                          [shipped]
-        │                                                │
-        │                                   (User Konfirmasi Terima)
-        │                                                ▼
-        │                                         [completed]
+[pending_payment] 
         │
-        └──(Timeout / Batal oleh User/Admin)──> [cancelled]
+        ├─(QRIS / Virtual Account Bayar Berhasil)──> [processing]
+        │                                                    │
+        │                                         (Admin Input Resi)
+        │                                                    ▼
+        │                                              [shipped]
+        │                                                    │
+        │                                       (User Konfirmasi Terima)
+        │                                                    ▼
+        │                                             [completed]
+        │
+        └─(Timeout 5 Menit / Dibatalkan)──────────> [cancelled]
 ```
 
 ### 5.2 Aturan Bisnis Kritis (Edge Cases)
@@ -158,9 +158,9 @@ Aplikasi web e-commerce khusus penjualan sepatu sneakers yang menyediakan katalo
    * Pengurangan stok varian **harus** dijalankan di dalam *database transaction* saat proses pembuatan pesanan (checkout).
    * Sistem wajib memeriksa `stock >= requested_quantity` dengan *row-level locking* (atau *atomic conditional update*: `WHERE stock >= qty`). Jika salah satu item stoknya tidak cukup, seluruh transaksi checkout gagal (*rollback*) dan mengembalikan pesan error yang jelas ke user.
 2. **Restorasi Stok Otomatis:**
-   * Jika status pesanan berubah menjadi `cancelled` (baik karena expired, ditolak admin, atau dibatalkan sebelum dikirim), sistem **wajib** mengembalikan seluruh `quantity` item ke tabel `product_variants.stock` dan mengembalikan kuota voucher jika memakai voucher.
-3. **Batas Waktu Pembayaran:**
-   * Pesanan berstatus `pending_payment` memiliki `payment_due_at` (default: +24 jam). Jika melewati batas waktu, pesanan otomatis dibatalkan (melalui cron job / scheduled task atau pengecekan saat akses).
+   * Jika status pesanan berubah menjadi `cancelled` (karena batas waktu 5 menit habis atau dibatalkan sebelum diproses), sistem **wajib** mengembalikan seluruh `quantity` item ke tabel `product_variants.stock` dan mengembalikan kuota voucher jika memakai voucher.
+3. **Batas Waktu Pembayaran (5 Menit):**
+   * Pesanan berstatus `pending_payment` memiliki `payment_due_at` (5 menit / 300 detik). Jika melewati batas waktu tanpa konfirmasi pembayaran berhasil, status pesanan otomatis berubah menjadi `cancelled`.
 4. **Kalkulasi Harga di Backend:**
    * Backend **tidak boleh** mempercayai total harga, harga item, atau nominal diskon yang dikirim dari frontend. Seluruh kalkulasi (`subtotal`, `discount_amount`, `shipping_cost`, `total_price`) wajib dihitung ulang di sisi server berdasarkan data database terkini.
 5. **Validasi Voucher:**
