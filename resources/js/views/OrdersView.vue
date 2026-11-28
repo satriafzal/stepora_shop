@@ -3,7 +3,7 @@
     <!-- Top Breadcrumb -->
     <div class="flex items-center justify-between text-xs text-neutral-500">
       <div class="flex items-center gap-2">
-        <router-link to="/" class="hover:text-[#212121] transition-colors">Home</router-link>
+        <router-link to="/products" class="hover:text-[#212121] transition-colors">Catalog</router-link>
         <span>/</span>
         <span class="text-[#212121] font-medium">My Orders</span>
       </div>
@@ -17,23 +17,14 @@
       </router-link>
     </div>
 
-    <!-- Header & Quick Profile Link -->
-    <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-      <div>
-        <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-[#212121] uppercase">
-          Riwayat Pesanan
-        </h1>
-        <p class="text-xs sm:text-sm text-neutral-500 mt-0.5">
-          Lacak status pengiriman, selesaikan pembayaran, dan berikan ulasan sepatu kamu.
-        </p>
-      </div>
-
-      <router-link
-        to="/profile"
-        class="self-start sm:self-auto px-4 py-2 rounded-full bg-white border border-neutral-200/80 text-xs font-bold tracking-wider uppercase text-[#212121] hover:border-[#212121] transition-colors"
-      >
-        Pengaturan Profil &amp; Alamat
-      </router-link>
+    <!-- Header -->
+    <div>
+      <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-[#212121] uppercase">
+        Riwayat Pesanan
+      </h1>
+      <p class="text-xs sm:text-sm text-neutral-500 mt-0.5">
+        Lacak status pengiriman, selesaikan pembayaran, dan berikan ulasan sepatu kamu.
+      </p>
     </div>
 
     <!-- Status Filter Pills (PRD 3.6) -->
