@@ -303,6 +303,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { ArrowLeft, X } from 'lucide-vue-next';
 import { useCartStore } from '../stores/cart';
 import { useCountdown } from '../composables/useCountdown';
+import { formatRupiah } from '../utils/formatters';
 import QrisPaymentModal from '../components/payment/QrisPaymentModal.vue';
 import {
   ORDER_STATUS_META,
@@ -414,13 +415,5 @@ function showToast(msg) {
   toastTimer = setTimeout(() => {
     toastText.value = '';
   }, 3000);
-}
-
-function formatRupiah(number) {
-  return new Intl.NumberFormat('id-ID', {
-    style: 'currency',
-    currency: 'IDR',
-    maximumFractionDigits: 0,
-  }).format(number);
 }
 </script>
