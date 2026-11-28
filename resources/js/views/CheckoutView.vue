@@ -298,6 +298,7 @@ import { useRouter } from 'vue-router';
 import { ArrowLeft } from 'lucide-vue-next';
 import { useCartStore } from '../stores/cart';
 import { VA_BANKS, createPendingOrder } from '../data/orders';
+import { formatRupiah } from '../utils/formatters';
 import QrisPaymentModal from '../components/payment/QrisPaymentModal.vue';
 
 const router = useRouter();
@@ -470,14 +471,6 @@ function handleQrisPaid(order) {
   cartStore.removeByKeys(order.items.map((item) => item.cart_key));
   activeQrisOrder.value = null;
   router.push(`/payment/success/${order.order_code}`);
-}
-
-function formatRupiah(number) {
-  return new Intl.NumberFormat('id-ID', {
-    style: 'currency',
-    currency: 'IDR',
-    maximumFractionDigits: 0,
-  }).format(number);
 }
 </script>
 
