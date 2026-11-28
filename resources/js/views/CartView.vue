@@ -261,6 +261,7 @@ import { computed } from 'vue';
 import { useRouter } from 'vue-router';
 import { ArrowLeft, ShoppingBag, Trash2 } from 'lucide-vue-next';
 import { useCartStore } from '../stores/cart';
+import { formatRupiah } from '../utils/formatters';
 
 const router = useRouter();
 const cartStore = useCartStore();
@@ -280,13 +281,5 @@ function proceedToCheckout() {
     return;
   }
   router.push('/checkout');
-}
-
-function formatRupiah(number) {
-  return new Intl.NumberFormat('id-ID', {
-    style: 'currency',
-    currency: 'IDR',
-    maximumFractionDigits: 0,
-  }).format(number);
 }
 </script>
