@@ -70,7 +70,7 @@
 
         <!-- Studio Sneaker Image + Interactive Variant Transition -->
         <div class="relative h-52 sm:h-56 my-3 rounded-xl overflow-hidden bg-[#f9f9f7] flex items-center justify-center">
-          <router-link :to="`/products?model=${product.slug}`" class="w-full h-full flex items-center justify-center p-4">
+          <router-link :to="`/products/${product.slug}`" class="w-full h-full flex items-center justify-center p-4">
             <AnimatePresence mode="wait">
               <motion.img
                 :key="selectedVariant(product).color"
@@ -115,7 +115,7 @@
 
         <!-- Bottom Product Meta: Name, Active Colorway, Swatches & Price -->
         <div class="pt-1">
-          <router-link :to="`/products?model=${product.slug}`" class="block">
+          <router-link :to="`/products/${product.slug}`" class="block">
             <h3 class="text-[11px] sm:text-xs font-bold tracking-[0.04em] uppercase text-[#212121] line-clamp-1 group-hover:opacity-75 transition-opacity">
               {{ product.name }}
             </h3>
@@ -153,6 +153,14 @@
               {{ formatRupiah(product.price) }}
             </span>
           </div>
+
+          <!-- View Detail Product Button -->
+          <router-link
+            :to="`/products/${product.slug}`"
+            class="mt-4 w-full py-2.5 px-4 rounded-full border border-[#212121] text-[#212121] hover:bg-[#212121] hover:text-white text-[11px] font-bold tracking-[0.13em] uppercase text-center transition-colors block"
+          >
+            View Detail Product
+          </router-link>
         </div>
       </motion.article>
     </div>
@@ -193,7 +201,7 @@ let toastTimeout = null;
 const products = [
   {
     id: 101,
-    slug: 'womens-canvas-cruiser-slip-on',
+    slug: 'stepora-canvas-cruiser-slip-on',
     name: "WOMEN'S CANVAS CRUISER SLIP ON",
     price: 1199000,
     badge: 'NEW',
@@ -201,12 +209,12 @@ const products = [
       {
         color: 'Warm White',
         hex: '#EAE5DC',
-        image: 'https://images.unsplash.com/photo-1525966222134-fcfa99b8ae77?auto=format&fit=crop&w=700&q=85',
+        image: 'https://images.unsplash.com/photo-1525966222134-fcfa99b8ae77?auto=format&fit=crop&w=700&q=80',
       },
       {
         color: 'Sage Mist',
         hex: '#9BA59B',
-        image: 'https://images.unsplash.com/photo-1560769629-975ec94e6a86?auto=format&fit=crop&w=700&q=85',
+        image: 'https://images.unsplash.com/photo-1560769629-975ec94e6a86?auto=format&fit=crop&w=700&q=80',
       },
     ],
     sizes: [
@@ -220,7 +228,7 @@ const products = [
   },
   {
     id: 102,
-    slug: 'mens-aero-cruiser-slip-on',
+    slug: 'stepora-aero-cruiser-slip-on',
     name: "MEN'S AERO CRUISER SLIP ON",
     price: 1499000,
     badge: 'NEW',
@@ -228,12 +236,12 @@ const products = [
       {
         color: 'Blizzard',
         hex: '#F0F1F3',
-        image: 'https://images.unsplash.com/photo-1600185365483-26d7a4cc7519?auto=format&fit=crop&w=700&q=85',
+        image: 'https://images.unsplash.com/photo-1600185365483-26d7a4cc7519?auto=format&fit=crop&w=700&q=80',
       },
       {
         color: 'Core Slate',
         hex: '#5D6B78',
-        image: 'https://images.unsplash.com/photo-1539185441755-769473a23570?auto=format&fit=crop&w=700&q=85',
+        image: 'https://images.unsplash.com/photo-1539185441755-769473a23570?auto=format&fit=crop&w=700&q=80',
       },
     ],
     sizes: [
@@ -247,7 +255,7 @@ const products = [
   },
   {
     id: 103,
-    slug: 'womens-runner-nz-slip-on',
+    slug: 'stepora-runner-nz-knit',
     name: "WOMEN'S RUNNER NZ SLIP ON",
     price: 1599000,
     badge: 'NEW',
@@ -255,12 +263,12 @@ const products = [
       {
         color: 'Mushroom',
         hex: '#B8ADA1',
-        image: 'https://images.unsplash.com/photo-1595950653106-6c9ebd614d3a?auto=format&fit=crop&w=700&q=85',
+        image: 'https://images.unsplash.com/photo-1595950653106-6c9ebd614d3a?auto=format&fit=crop&w=700&q=80',
       },
       {
         color: 'Dusty Rose',
         hex: '#C49A98',
-        image: 'https://images.unsplash.com/photo-1551107696-a4b0c5a0d9a2?auto=format&fit=crop&w=700&q=85',
+        image: 'https://images.unsplash.com/photo-1551107696-a4b0c5a0d9a2?auto=format&fit=crop&w=700&q=80',
       },
     ],
     sizes: [
@@ -274,20 +282,20 @@ const products = [
   },
   {
     id: 104,
-    slug: 'unisex-runner-nz-anthracite',
-    name: 'UNISEX RUNNER NZ KNIT',
-    price: 1649000,
-    badge: 'NEW',
+    slug: 'nike-air-zoom-pegasus-41',
+    name: 'AIR ZOOM PEGASUS 41 ROAD RUNNER',
+    price: 2099000,
+    badge: 'BEST SELLER',
     variants: [
       {
         color: 'Anthracite',
         hex: '#4A494B',
-        image: 'https://images.unsplash.com/photo-1491553895911-0055eca6402d?auto=format&fit=crop&w=700&q=85',
+        image: 'https://images.unsplash.com/photo-1491553895911-0055eca6402d?auto=format&fit=crop&w=700&q=80',
       },
       {
         color: 'Crimson Pulse',
         hex: '#B83333',
-        image: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=700&q=85',
+        image: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=700&q=80',
       },
     ],
     sizes: [
@@ -300,21 +308,21 @@ const products = [
     ],
   },
   {
-    id: 105,
-    slug: 'mens-tree-dasher-pro',
-    name: "MEN'S TREE DASHER 2.0",
-    price: 1899000,
+    id: 106,
+    slug: 'adidas-ultraboost-light-26',
+    name: 'ULTRABOOST LIGHTKNIT 26',
+    price: 2499000,
     badge: 'BEST SELLER',
     variants: [
       {
         color: 'Volt Olive',
         hex: '#768A6E',
-        image: 'https://images.unsplash.com/photo-1606107557195-0e29a4b5b4aa?auto=format&fit=crop&w=700&q=85',
+        image: 'https://images.unsplash.com/photo-1606107557195-0e29a4b5b4aa?auto=format&fit=crop&w=700&q=80',
       },
       {
         color: 'Obsidian',
         hex: '#232325',
-        image: 'https://images.unsplash.com/photo-1608231387042-66d1773070a5?auto=format&fit=crop&w=700&q=85',
+        image: 'https://images.unsplash.com/photo-1608231387042-66d1773070a5?auto=format&fit=crop&w=700&q=80',
       },
     ],
     sizes: [
@@ -327,21 +335,21 @@ const products = [
     ],
   },
   {
-    id: 106,
-    slug: 'unisex-cloud-court-low',
-    name: 'UNISEX CLOUD COURT LOW',
+    id: 109,
+    slug: 'nike-dunk-low-retro-court',
+    name: 'COURT VISION DUNK LOW RETRO',
     price: 1749000,
     badge: 'NEW',
     variants: [
       {
         color: 'Chalk Cream',
         hex: '#EDEAE2',
-        image: 'https://images.unsplash.com/photo-1549298916-b41d501d3772?auto=format&fit=crop&w=700&q=85',
+        image: 'https://images.unsplash.com/photo-1549298916-b41d501d3772?auto=format&fit=crop&w=700&q=80',
       },
       {
         color: 'Navy Ink',
         hex: '#2D3A4B',
-        image: 'https://images.unsplash.com/photo-1584735175315-9d5df23860e6?auto=format&fit=crop&w=700&q=85',
+        image: 'https://images.unsplash.com/photo-1584735175315-9d5df23860e6?auto=format&fit=crop&w=700&q=80',
       },
     ],
     sizes: [
