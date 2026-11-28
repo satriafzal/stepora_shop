@@ -773,6 +773,7 @@ import {
   FILTER_COLORS,
   FILTER_EU_SIZES,
 } from '../data/sneakers';
+import { formatRupiah } from '../utils/formatters';
 
 const route = useRoute();
 const router = useRouter();
@@ -1177,13 +1178,5 @@ function showToast(msg) {
 function changePage(page) {
   currentPage.value = page;
   catalogTopRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-}
-
-function formatRupiah(value) {
-  return new Intl.NumberFormat('id-ID', {
-    style: 'currency',
-    currency: 'IDR',
-    maximumFractionDigits: 0,
-  }).format(value);
 }
 </script>
