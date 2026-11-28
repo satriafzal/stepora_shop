@@ -1,5 +1,5 @@
 <template>
-  <section ref="heroRef" class="px-2.5 sm:px-4 -mt-[58px] pt-0">
+  <section ref="heroRef" class="px-2.5 sm:px-4 -mt-[38px] pt-0">
     <div class="relative rounded-2xl overflow-hidden bg-[#2b2927] min-h-[580px] sm:min-h-[660px] lg:h-[84vh] max-h-[840px] grid grid-cols-1 lg:grid-cols-12 shadow-sm">
       <!-- Left Split: Dynamic Urban Lookbook Image Slider -->
       <div ref="leftPanelRef" class="relative hidden lg:block lg:col-span-5 overflow-hidden bg-[#3d3834]">
