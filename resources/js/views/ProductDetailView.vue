@@ -426,6 +426,7 @@ import { useRoute } from 'vue-router';
 import { ArrowLeft, ChevronLeft, ChevronRight, Heart, X } from 'lucide-vue-next';
 import { useCartStore } from '../stores/cart';
 import { CATALOG_SNEAKERS, SIZE_CHART_DATA, getSneakerBySlug } from '../data/sneakers';
+import { formatRupiah } from '../utils/formatters';
 
 const route = useRoute();
 const cartStore = useCartStore();
@@ -566,13 +567,5 @@ function showToast(msg) {
   toastTimer = setTimeout(() => {
     toastText.value = '';
   }, 3000);
-}
-
-function formatRupiah(value) {
-  return new Intl.NumberFormat('id-ID', {
-    style: 'currency',
-    currency: 'IDR',
-    maximumFractionDigits: 0,
-  }).format(value);
 }
 </script>
