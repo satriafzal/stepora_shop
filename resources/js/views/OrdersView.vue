@@ -150,6 +150,7 @@
 import { ref, computed, onMounted } from 'vue';
 import { ArrowLeft } from 'lucide-vue-next';
 import { loadOrders, ORDER_STATUS_META } from '../data/orders';
+import { formatRupiah } from '../utils/formatters';
 
 const orders = ref([]);
 const activeStatus = ref('all');
@@ -211,13 +212,5 @@ function formatOrderDate(order) {
   } catch {
     return '28 Nov 2026';
   }
-}
-
-function formatRupiah(number) {
-  return new Intl.NumberFormat('id-ID', {
-    style: 'currency',
-    currency: 'IDR',
-    maximumFractionDigits: 0,
-  }).format(number);
 }
 </script>
