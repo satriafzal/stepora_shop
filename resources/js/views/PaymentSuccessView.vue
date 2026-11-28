@@ -79,6 +79,7 @@ import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 import { Check } from 'lucide-vue-next';
 import { findOrder } from '../data/orders';
+import { formatRupiah } from '../utils/formatters';
 
 const route = useRoute();
 const order = computed(() => findOrder(route.params.code));
@@ -86,12 +87,4 @@ const order = computed(() => findOrder(route.params.code));
 const totalQuantity = computed(() =>
   (order.value?.items || []).reduce((sum, item) => sum + (item.quantity || 1), 0)
 );
-
-function formatRupiah(number) {
-  return new Intl.NumberFormat('id-ID', {
-    style: 'currency',
-    currency: 'IDR',
-    maximumFractionDigits: 0,
-  }).format(number);
-}
 </script>
