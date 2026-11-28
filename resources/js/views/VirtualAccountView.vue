@@ -145,6 +145,7 @@ import { X } from 'lucide-vue-next';
 import { useCartStore } from '../stores/cart';
 import { useCountdown } from '../composables/useCountdown';
 import { PAYMENT_TIMEOUT_SECONDS, findOrder, markOrderExpired, markOrderPaid } from '../data/orders';
+import { formatRupiah } from '../utils/formatters';
 
 const route = useRoute();
 const router = useRouter();
@@ -192,13 +193,5 @@ function copyText(text, field) {
   setTimeout(() => {
     copiedField.value = '';
   }, 2000);
-}
-
-function formatRupiah(number) {
-  return new Intl.NumberFormat('id-ID', {
-    style: 'currency',
-    currency: 'IDR',
-    maximumFractionDigits: 0,
-  }).format(number);
 }
 </script>
