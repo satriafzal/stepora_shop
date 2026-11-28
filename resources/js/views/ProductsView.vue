@@ -407,7 +407,7 @@
 
             <!-- Studio Sneaker Image + Interactive Colorway Crossfade -->
             <div class="relative h-56 sm:h-60 my-3 rounded-xl overflow-hidden bg-[#f9f9f7] flex items-center justify-center">
-              <div class="w-full h-full flex items-center justify-center p-4">
+              <router-link :to="`/products/${product.slug}`" class="w-full h-full flex items-center justify-center p-4">
                 <AnimatePresence mode="wait">
                   <motion.img
                     :key="activeVariant(product).color"
@@ -421,7 +421,7 @@
                     class="w-full h-full object-contain mix-blend-multiply group-hover:scale-105 transition-transform duration-500 select-none"
                   />
                 </AnimatePresence>
-              </div>
+              </router-link>
 
               <!-- Quick-Add EU Size Overlay (Respects SKU Stock > 0) -->
               <!-- NOTE [AUTH-GUARD]: Activate login modal popup here when !authStore.isAuthenticated during Backend Phase -->
@@ -462,9 +462,11 @@
                 <span>{{ product.category }}</span>
               </div>
 
-              <h2 class="text-xs font-bold tracking-[0.04em] uppercase text-[#212121] line-clamp-1">
-                {{ product.name }}
-              </h2>
+              <router-link :to="`/products/${product.slug}`" class="block group-hover:opacity-75 transition-opacity">
+                <h2 class="text-xs font-bold tracking-[0.04em] uppercase text-[#212121] line-clamp-1">
+                  {{ product.name }}
+                </h2>
+              </router-link>
               <p class="text-xs text-neutral-500 mt-0.5">
                 {{ activeVariant(product).color }}
               </p>
@@ -498,6 +500,14 @@
                   {{ formatRupiah(product.price) }}
                 </span>
               </div>
+
+              <!-- View Detail Product Button -->
+              <router-link
+                :to="`/products/${product.slug}`"
+                class="mt-4 w-full py-2.5 px-4 rounded-full border border-[#212121] text-[#212121] hover:bg-[#212121] hover:text-white text-[11px] font-bold tracking-[0.13em] uppercase text-center transition-colors block"
+              >
+                View Detail Product
+              </router-link>
             </div>
           </motion.article>
         </div>
