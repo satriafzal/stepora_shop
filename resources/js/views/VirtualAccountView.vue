@@ -2,7 +2,7 @@
   <div class="max-w-2xl mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-6">
     <!-- Breadcrumb -->
     <div class="flex items-center gap-2 text-xs text-neutral-500">
-      <router-link to="/" class="hover:text-[#212121] transition-colors">Home</router-link>
+      <router-link to="/orders" class="hover:text-[#212121] transition-colors">Orders</router-link>
       <span>/</span>
       <span class="text-[#212121] font-medium">Pembayaran Virtual Account</span>
     </div>
