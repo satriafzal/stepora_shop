@@ -17,13 +17,24 @@
     </div>
 
     <!-- Header -->
-    <div>
-      <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-[#212121] uppercase">
-        Pengaturan Akun &amp; Alamat
-      </h1>
-      <p class="text-xs sm:text-sm text-neutral-500 mt-0.5">
-        Kelola informasi profil, keamanan password, dan buku alamat pengiriman kamu.
-      </p>
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div>
+        <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-[#212121] uppercase">
+          Pengaturan Akun &amp; Alamat
+        </h1>
+        <p class="text-xs sm:text-sm text-neutral-500 mt-0.5">
+          Kelola informasi profil, keamanan password, dan buku alamat pengiriman kamu.
+        </p>
+      </div>
+
+      <button
+        type="button"
+        @click="handleLogout"
+        class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full border border-red-200 bg-red-50/70 text-red-600 hover:bg-red-600 hover:text-white hover:border-red-600 text-[11px] font-bold tracking-[0.14em] uppercase transition-colors cursor-pointer self-start sm:self-auto"
+      >
+        <LogOut class="w-3.5 h-3.5" :stroke-width="2" />
+        <span>Log Out</span>
+      </button>
     </div>
 
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -62,11 +73,14 @@
 
 <script setup>
 import { ref } from 'vue';
+import { useRouter } from 'vue-router';
+import { LogOut } from 'lucide-vue-next';
 import { useAuthStore } from '../stores/auth';
 import ProfileInfoCard from '../components/profile/ProfileInfoCard.vue';
 import ProfileSecurityCard from '../components/profile/ProfileSecurityCard.vue';
 import ProfileAddressManager from '../components/profile/ProfileAddressManager.vue';
 
+const router = useRouter();
 const authStore = useAuthStore();
 
 const addresses = ref(
@@ -166,6 +180,11 @@ function deleteAddress(id) {
 
 function persistAddresses() {
   localStorage.setItem('stepora_addresses', JSON.stringify(addresses.value));
+}
+
+function handleLogout() {
+  authStore.logout();
+  router.push('/');
 }
 
 function showToast(msg) {
