@@ -423,11 +423,13 @@ import { ref, computed, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { ArrowLeft, ChevronLeft, ChevronRight, Heart, X } from 'lucide-vue-next';
 import { useCartStore } from '../stores/cart';
+import { useWishlistStore } from '../stores/wishlist';
 import { CATALOG_SNEAKERS, SIZE_CHART_DATA, getSneakerBySlug } from '../data/sneakers';
 import { formatRupiah } from '../utils/formatters';
 
 const route = useRoute();
 const cartStore = useCartStore();
+const wishlistStore = useWishlistStore();
 
 const sneaker = computed(() => getSneakerBySlug(route.params.slug));
 
@@ -439,7 +441,6 @@ const quantity = ref(1);
 const activeInfoTab = ref('description');
 const sizeChartOpen = ref(false);
 
-const wishlistedIds = ref(JSON.parse(localStorage.getItem('stepora_wishlist') || '[]'));
 const toastText = ref('');
 let toastTimer = null;
 
@@ -474,7 +475,7 @@ const finalUnitPrice = computed(
   () => sneaker.value.price + (selectedTypeVariant.value?.priceAdjustment || 0)
 );
 
-const isWishlisted = computed(() => wishlistedIds.value.includes(sneaker.value.id));
+const isWishlisted = computed(() => wishlistStore.has(sneaker.value.id));
 
 const infoTabs = [
   { id: 'description', title: 'Deskripsi' },
@@ -545,16 +546,8 @@ function handleAddToCart() {
 }
 
 function toggleWishlist() {
-  const id = sneaker.value.id;
-  const idx = wishlistedIds.value.indexOf(id);
-  if (idx > -1) {
-    wishlistedIds.value.splice(idx, 1);
-    showToast(`Removed from favorites`);
-  } else {
-    wishlistedIds.value.push(id);
-    showToast(`Saved to favorites`);
-  }
-  localStorage.setItem('stepora_wishlist', JSON.stringify(wishlistedIds.value));
+  const added = wishlistStore.toggle(sneaker.value.id);
+  showToast(added ? 'Saved to favorites' : 'Removed from favorites');
 }
 
 function showToast(msg) {

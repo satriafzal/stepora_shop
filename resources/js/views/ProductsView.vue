@@ -763,6 +763,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { motion, AnimatePresence } from 'motion-v';
 import { SlidersHorizontal, ChevronDown, ChevronLeft, ChevronRight, Heart, X } from 'lucide-vue-next';
 import { useCartStore } from '../stores/cart';
+import { useWishlistStore } from '../stores/wishlist';
 import WordReveal from '../components/animations/WordReveal.vue';
 import {
   CATALOG_SNEAKERS,
@@ -776,6 +777,7 @@ import { formatRupiah } from '../utils/formatters';
 const route = useRoute();
 const router = useRouter();
 const cartStore = useCartStore();
+const wishlistStore = useWishlistStore();
 
 const ITEMS_PER_PAGE = 9;
 
@@ -799,7 +801,7 @@ const currentPage = ref(1);
 
 // Interactive Card States
 const selectedVariantIndex = reactive({});
-const wishlistedIds = ref(JSON.parse(localStorage.getItem('stepora_wishlist') || '[]'));
+const wishlistedIds = computed(() => wishlistStore.ids);
 const toastText = ref('');
 let toastTimer = null;
 
@@ -1133,15 +1135,10 @@ function activeVariant(product) {
 }
 
 function toggleWishlist(product) {
-  const idx = wishlistedIds.value.indexOf(product.id);
-  if (idx > -1) {
-    wishlistedIds.value.splice(idx, 1);
-    showToast(`Removed ${product.name} from favorites`);
-  } else {
-    wishlistedIds.value.push(product.id);
-    showToast(`Saved ${product.name} to favorites`);
-  }
-  localStorage.setItem('stepora_wishlist', JSON.stringify(wishlistedIds.value));
+  const added = wishlistStore.toggle(product.id);
+  showToast(
+    added ? `Saved ${product.name} to favorites` : `Removed ${product.name} from favorites`
+  );
 }
 
 function quickAddToCart(product, sizeObj) {

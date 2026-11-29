@@ -91,6 +91,32 @@
             <Search class="w-[18px] h-[18px]" :stroke-width="1.7" />
           </motion.button>
 
+          <!-- Wishlist / Saved Favorites Icon (shown on inner pages) -->
+          <router-link
+            v-if="route.path !== '/' && route.name !== 'home'"
+            to="/products?collection=wishlist"
+            class="relative p-2 rounded-full transition-colors"
+            :class="isWishlistActive ? 'bg-[#212121] text-white' : 'text-[#212121] hover:bg-black/5'"
+            title="Saved Favorites"
+            aria-label="Saved Favorites"
+          >
+            <Heart class="w-[18px] h-[18px]" :stroke-width="1.7" :class="isWishlistActive ? 'fill-white' : ''" />
+            <AnimatePresence>
+              <motion.span
+                v-if="wishlistStore.count > 0"
+                :key="wishlistStore.count"
+                :initial="{ scale: 0.4, opacity: 0 }"
+                :animate="{ scale: 1, opacity: 1 }"
+                :exit="{ scale: 0.4, opacity: 0 }"
+                :transition="{ type: 'spring', stiffness: 450, damping: 22 }"
+                class="absolute top-0.5 right-0.5 text-[10px] min-w-[17px] h-[17px] px-1 rounded-full flex items-center justify-center font-bold"
+                :class="isWishlistActive ? 'bg-white text-[#212121]' : 'bg-[#212121] text-white'"
+              >
+                {{ wishlistStore.count }}
+              </motion.span>
+            </AnimatePresence>
+          </router-link>
+
           <!-- User Profile & Address Icon: moved from Orders page (shown on inner pages) -->
           <router-link
             v-if="route.path !== '/' && route.name !== 'home'"
@@ -253,14 +279,16 @@
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { motion, AnimatePresence } from 'motion-v';
-import { ChevronRight, Search, ShoppingBag, User, LogOut, Menu, X } from 'lucide-vue-next';
+import { ChevronRight, Heart, Search, ShoppingBag, User, LogOut, Menu, X } from 'lucide-vue-next';
 import { useCartStore } from '../stores/cart';
 import { useAuthStore } from '../stores/auth';
+import { useWishlistStore } from '../stores/wishlist';
 
 const router = useRouter();
 const route = useRoute();
 const cartStore = useCartStore();
 const authStore = useAuthStore();
+const wishlistStore = useWishlistStore();
 
 // On Home: Navigation jumps to page sections
 const homeSectionLinks = [
@@ -279,6 +307,7 @@ const innerNavLinks = [
 ];
 
 const isHomePage = computed(() => route.path === '/' || route.name === 'home');
+const isWishlistActive = computed(() => route.path === '/products' && route.query.collection === 'wishlist');
 const activeSection = ref('featured');
 
 function isLinkActive(item) {
