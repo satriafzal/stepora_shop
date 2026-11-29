@@ -1,0 +1,265 @@
+<template>
+  <div class="min-h-screen bg-[#f5f4f0] text-[#212121] flex">
+    <!-- Mobile Backdrop -->
+    <div
+      v-if="mobileSidebarOpen"
+      @click="mobileSidebarOpen = false"
+      class="fixed inset-0 z-40 bg-black/40 backdrop-blur-[1px] lg:hidden"
+    ></div>
+
+    <!-- Left Sidebar -->
+    <aside
+      class="fixed lg:sticky top-0 left-0 z-50 h-screen w-64 shrink-0 bg-white border-r border-neutral-200/80 flex flex-col justify-between transition-transform duration-200 ease-out"
+      :class="mobileSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'"
+    >
+      <!-- Top Brand + Navigation -->
+      <div class="flex-1 overflow-y-auto px-4 py-5 space-y-6">
+        <div class="flex items-center justify-between px-2">
+          <router-link to="/admin" class="flex items-center gap-2.5 select-none">
+            <span class="font-serif italic text-[28px] leading-none tracking-tight text-[#212121]">
+              stepora
+            </span>
+            <span class="bg-[#212121] text-white text-[9px] font-bold tracking-[0.2em] uppercase px-2 py-0.5 rounded-full">
+              ADMIN
+            </span>
+          </router-link>
+
+          <button
+            type="button"
+            @click="mobileSidebarOpen = false"
+            class="lg:hidden p-1.5 rounded-lg text-neutral-500 hover:bg-neutral-100 cursor-pointer"
+            aria-label="Close Sidebar"
+          >
+            <X class="w-4 h-4" />
+          </button>
+        </div>
+
+        <!-- Grouped Sidebar Navigation -->
+        <nav class="space-y-5">
+          <div v-for="group in navGroups" :key="group.title" class="space-y-1">
+            <p class="px-3 text-[10px] font-bold tracking-[0.18em] uppercase text-neutral-400">
+              {{ group.title }}
+            </p>
+
+            <button
+              v-for="item in group.items"
+              :key="item.key"
+              type="button"
+              @click="handleMenuClick(item)"
+              class="w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-xs transition-colors cursor-pointer text-left"
+              :class="
+                isMenuActive(item)
+                  ? 'bg-[#212121] text-white font-semibold shadow-xs'
+                  : 'text-neutral-600 hover:bg-[#f5f4f0] hover:text-[#212121] font-medium'
+              "
+            >
+              <span class="flex items-center gap-2.5 min-w-0">
+                <component :is="item.icon" class="w-4 h-4 shrink-0" :stroke-width="1.8" />
+                <span class="truncate">{{ item.label }}</span>
+              </span>
+
+              <span
+                v-if="item.key === 'orders' && pendingOrdersCount > 0"
+                class="px-2 py-0.5 rounded-full text-[10px] font-bold"
+                :class="
+                  isMenuActive(item)
+                    ? 'bg-white text-[#212121]'
+                    : 'bg-amber-100 text-amber-800'
+                "
+              >
+                {{ pendingOrdersCount }}
+              </span>
+            </button>
+          </div>
+        </nav>
+      </div>
+
+      <!-- Footer: Storefront Shortcut + Admin Identity + Logout -->
+      <div class="p-4 border-t border-neutral-100 space-y-3 bg-white">
+        <router-link
+          to="/"
+          class="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-[#f5f4f0] hover:bg-[#eceae4] text-xs font-semibold text-[#212121] transition-colors"
+        >
+          <span>Lihat Storefront</span>
+          <ExternalLink class="w-3.5 h-3.5 text-neutral-500" />
+        </router-link>
+
+        <div class="flex items-center justify-between gap-2 px-2 pt-1">
+          <div class="min-w-0">
+            <p class="text-xs font-bold text-[#212121] truncate">Admin Stepora</p>
+            <p class="text-[11px] text-neutral-400 truncate">admin@stepora.id</p>
+          </div>
+
+          <button
+            type="button"
+            @click="handleLogout"
+            class="p-2 rounded-xl text-neutral-500 hover:bg-red-50 hover:text-red-600 transition-colors cursor-pointer shrink-0"
+            title="Log Out"
+            aria-label="Log Out"
+          >
+            <LogOut class="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <div class="flex-1 min-w-0 flex flex-col">
+      <!-- Sticky Topbar -->
+      <header class="sticky top-0 z-30 bg-white/80 backdrop-blur-md border-b border-neutral-200/80 px-5 sm:px-8 h-16 flex items-center justify-between gap-4">
+        <div class="flex items-center gap-3 min-w-0">
+          <button
+            type="button"
+            @click="mobileSidebarOpen = true"
+            class="lg:hidden p-2 -ml-1 rounded-xl text-[#212121] hover:bg-neutral-100 cursor-pointer"
+            aria-label="Open Sidebar"
+          >
+            <Menu class="w-5 h-5" />
+          </button>
+
+          <div class="min-w-0">
+            <h1 class="text-sm sm:text-base font-bold tracking-tight text-[#212121] uppercase truncate">
+              {{ title }}
+            </h1>
+            <p v-if="subtitle" class="text-[11px] text-neutral-500 truncate hidden sm:block">
+              {{ subtitle }}
+            </p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-3 shrink-0">
+          <span class="hidden sm:inline-flex items-center px-3 py-1.5 rounded-full bg-[#f5f4f0] text-[11px] font-semibold text-neutral-600">
+            {{ formattedToday }}
+          </span>
+          <slot name="actions" />
+        </div>
+      </header>
+
+      <!-- Page Body -->
+      <main class="flex-1 p-5 sm:p-8 max-w-[1440px] w-full mx-auto">
+        <slot />
+      </main>
+    </div>
+
+    <!-- Toast Notification for Unbuilt Sidebar Pages -->
+    <div
+      v-if="toastText"
+      class="fixed bottom-6 right-6 z-50 bg-[#212121] text-white px-5 py-3 rounded-full shadow-lg text-xs font-medium"
+    >
+      {{ toastText }}
+    </div>
+  </div>
+</template>
+
+<script setup>
+import { ref, computed } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import {
+  ChartColumn,
+  ExternalLink,
+  Image,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  MessageSquare,
+  Package,
+  ShoppingCart,
+  Tags,
+  TicketPercent,
+  Users,
+  X,
+} from 'lucide-vue-next';
+import { useAuthStore } from '../../stores/auth';
+
+defineProps({
+  title: {
+    type: String,
+    default: 'Dashboard',
+  },
+  subtitle: {
+    type: String,
+    default: '',
+  },
+  pendingOrdersCount: {
+    type: Number,
+    default: 0,
+  },
+});
+
+const route = useRoute();
+const router = useRouter();
+const authStore = useAuthStore();
+
+const mobileSidebarOpen = ref(false);
+const toastText = ref('');
+let toastTimer = null;
+
+const navGroups = [
+  {
+    title: 'Overview',
+    items: [
+      { key: 'dashboard', label: 'Dashboard', to: '/admin', ready: true, icon: LayoutDashboard },
+    ],
+  },
+  {
+    title: 'Store',
+    items: [
+      { key: 'products', label: 'Products', to: '/admin/products', ready: false, icon: Package },
+      { key: 'master', label: 'Brands & Categories', to: '/admin/brands', ready: false, icon: Tags },
+      { key: 'orders', label: 'Orders', to: '/admin/orders', ready: false, icon: ShoppingCart },
+    ],
+  },
+  {
+    title: 'Marketing & Users',
+    items: [
+      { key: 'vouchers', label: 'Vouchers', to: '/admin/vouchers', ready: false, icon: TicketPercent },
+      { key: 'banners', label: 'Hero Banners', to: '/admin/banners', ready: false, icon: Image },
+      { key: 'users', label: 'Users', to: '/admin/users', ready: false, icon: Users },
+      { key: 'reviews', label: 'Reviews', to: '/admin/reviews', ready: false, icon: MessageSquare },
+    ],
+  },
+  {
+    title: 'Analytics',
+    items: [
+      { key: 'reports', label: 'Sales Reports', to: '/admin/reports', ready: false, icon: ChartColumn },
+    ],
+  },
+];
+
+const formattedToday = computed(() =>
+  new Intl.DateTimeFormat('id-ID', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  }).format(new Date())
+);
+
+function isMenuActive(item) {
+  return item.ready && route.path === item.to;
+}
+
+function handleMenuClick(item) {
+  if (item.ready) {
+    router.push(item.to);
+    mobileSidebarOpen.value = false;
+    return;
+  }
+  showToast(`Halaman ${item.label} belum dibuat — saat ini baru Dashboard.`);
+}
+
+function handleLogout() {
+  authStore.logout();
+  router.push('/');
+}
+
+function showToast(msg) {
+  toastText.value = msg;
+  if (toastTimer) {
+    clearTimeout(toastTimer);
+  }
+  toastTimer = setTimeout(() => {
+    toastText.value = '';
+  }, 3000);
+}
+</script>
