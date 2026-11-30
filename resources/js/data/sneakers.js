@@ -613,6 +613,8 @@ export const SAMPLE_VERIFIED_REVIEWS = [
         variantBought: 'EU 42 • Standard Fit',
         comment:
             'Bantalannya empuk banget dipakai jalan seharian di kantor maupun commute. Ukuran EU 42 pas sesuai standar sepatu lari biasanya, sirkulasi udara di bagian upper juga adem.',
+        photo_url:
+            'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=600&auto=format&fit=crop&q=80',
     },
     {
         id: 2,

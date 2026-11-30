@@ -1,7 +1,7 @@
 <template>
   <section class="max-w-[1200px] mx-auto px-3 sm:px-6 py-6 sm:py-10">
     <!-- Top Back to Home Action -->
-    <div class="mb-5">
+    <div class="mb-5 flex justify-end">
       <motion.div
         class="inline-block"
         :while-hover="{ x: -3 }"
@@ -165,7 +165,35 @@
               </AnimatePresence>
             </div>
 
-            <!-- 3. Password -->
+            <!-- 3. Phone Number -->
+            <div class="space-y-1.5">
+              <label for="reg-phone" class="block text-[11px] font-bold tracking-[0.12em] uppercase text-[#212121]">
+                Phone Number
+              </label>
+              <input
+                id="reg-phone"
+                v-model.trim="form.phone"
+                type="tel"
+                autocomplete="tel"
+                placeholder="e.g. 0812-3456-7890"
+                class="w-full px-4 py-3 rounded-xl bg-[#f8f7f4] border text-sm text-[#212121] placeholder-neutral-400 focus:outline-none focus:bg-white transition-all"
+                :class="errors.phone ? 'border-red-400 focus:border-red-500' : 'border-neutral-200 focus:border-[#212121]'"
+                @input="errors.phone = ''"
+              />
+              <AnimatePresence>
+                <motion.p
+                  v-if="errors.phone"
+                  :initial="{ opacity: 0, y: -4 }"
+                  :animate="{ opacity: 1, y: 0 }"
+                  :exit="{ opacity: 0 }"
+                  class="text-xs text-red-600"
+                >
+                  {{ errors.phone }}
+                </motion.p>
+              </AnimatePresence>
+            </div>
+
+            <!-- 4. Password -->
             <div class="space-y-1.5">
               <div class="flex items-center justify-between">
                 <label for="reg-password" class="block text-[11px] font-bold tracking-[0.12em] uppercase text-[#212121]">
@@ -280,17 +308,19 @@
 
 <script setup>
 import { reactive, ref, computed } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRouter, useRoute } from 'vue-router';
 import { motion, AnimatePresence } from 'motion-v';
 import { useAuthStore } from '../stores/auth';
 import WordReveal from '../components/animations/WordReveal.vue';
 
 const router = useRouter();
+const route = useRoute();
 const authStore = useAuthStore();
 
 const form = reactive({
   email: '',
   username: '',
+  phone: '',
   password: '',
   confirmPassword: '',
 });
@@ -298,6 +328,7 @@ const form = reactive({
 const errors = reactive({
   email: '',
   username: '',
+  phone: '',
   password: '',
   confirmPassword: '',
 });
@@ -340,6 +371,7 @@ function validate() {
   let valid = true;
   errors.email = '';
   errors.username = '';
+  errors.phone = '';
   errors.password = '';
   errors.confirmPassword = '';
   serverError.value = '';
@@ -361,6 +393,15 @@ function validate() {
     valid = false;
   } else if (!/^[a-zA-Z0-9_.-]+$/.test(form.username)) {
     errors.username = 'Username hanya boleh huruf, angka, titik, strip, atau underscore.';
+    valid = false;
+  }
+
+  const digitsOnly = form.phone.replace(/\D/g, '');
+  if (!form.phone) {
+    errors.phone = 'Nomor telepon wajib diisi.';
+    valid = false;
+  } else if (!/^[0-9+\-\s()]+$/.test(form.phone) || digitsOnly.length < 9 || digitsOnly.length > 15) {
+    errors.phone = 'Nomor telepon harus berisi 9–15 digit angka yang valid.';
     valid = false;
   }
 
@@ -392,10 +433,19 @@ async function handleRegister() {
     await authStore.register({
       email: form.email,
       username: form.username,
+      phone: form.phone,
       password: form.password,
       password_confirmation: form.confirmPassword,
     });
-    router.push('/');
+    const fallbackTarget =
+      authStore.user?.role === 'admin' || form.email.toLowerCase().trim() === 'admin@stepora.id'
+        ? '/admin'
+        : '/products';
+    const redirectTarget =
+      typeof route.query.redirect === 'string' && route.query.redirect.trim()
+        ? route.query.redirect
+        : fallbackTarget;
+    router.push(redirectTarget);
   } catch (err) {
     serverError.value =
       err.response?.data?.message || 'Gagal membuat akun. Silakan periksa kembali data kamu.';

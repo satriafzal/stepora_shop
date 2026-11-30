@@ -84,11 +84,47 @@
           <ExternalLink class="w-3.5 h-3.5 text-neutral-500" />
         </router-link>
 
-        <div class="flex items-center justify-between gap-2 px-2 pt-1">
-          <div class="min-w-0">
-            <p class="text-xs font-bold text-[#212121] truncate">Admin Stepora</p>
-            <p class="text-[11px] text-neutral-400 truncate">admin@stepora.id</p>
-          </div>
+        <div class="flex items-center justify-between gap-2 pt-1">
+          <router-link
+            to="/admin/profile"
+            @click="mobileSidebarOpen = false"
+            class="flex-1 flex items-center gap-2.5 min-w-0 px-2 py-1.5 rounded-xl transition-colors"
+            :class="
+              route.path === '/admin/profile'
+                ? 'bg-[#212121] text-white'
+                : 'hover:bg-[#f5f4f0] text-[#212121]'
+            "
+            title="Buka Profil Admin"
+          >
+            <div
+              class="w-8 h-8 rounded-full overflow-hidden flex items-center justify-center text-[11px] font-bold uppercase shrink-0"
+              :class="
+                route.path === '/admin/profile'
+                  ? 'bg-white text-[#212121]'
+                  : 'bg-[#212121] text-white'
+              "
+            >
+              <img
+                v-if="adminProfileStore.profile.avatarUrl"
+                :src="adminProfileStore.profile.avatarUrl"
+                :alt="adminProfileStore.profile.name"
+                class="w-full h-full object-cover"
+              />
+              <span v-else>{{ adminProfileStore.initials }}</span>
+            </div>
+
+            <div class="min-w-0">
+              <p class="text-xs font-bold truncate">
+                {{ adminProfileStore.profile.name }}
+              </p>
+              <p
+                class="text-[11px] truncate"
+                :class="route.path === '/admin/profile' ? 'text-white/75' : 'text-neutral-400'"
+              >
+                {{ adminProfileStore.profile.email }}
+              </p>
+            </div>
+          </router-link>
 
           <button
             type="button"
@@ -132,6 +168,25 @@
             {{ formattedToday }}
           </span>
           <slot name="actions" />
+          <router-link
+            to="/admin/profile"
+            class="w-9 h-9 rounded-full overflow-hidden flex items-center justify-center text-xs font-bold uppercase transition-all shrink-0"
+            :class="
+              route.path === '/admin/profile'
+                ? 'bg-[#212121] text-white ring-2 ring-[#212121] ring-offset-2'
+                : 'bg-[#f5f4f0] text-[#212121] hover:bg-[#212121] hover:text-white border border-neutral-200'
+            "
+            title="Profil Admin"
+            aria-label="Profil Admin"
+          >
+            <img
+              v-if="adminProfileStore.profile.avatarUrl"
+              :src="adminProfileStore.profile.avatarUrl"
+              :alt="adminProfileStore.profile.name"
+              class="w-full h-full object-cover"
+            />
+            <span v-else>{{ adminProfileStore.initials }}</span>
+          </router-link>
         </div>
       </header>
 
@@ -170,6 +225,7 @@ import {
   X,
 } from 'lucide-vue-next';
 import { useAuthStore } from '../../stores/auth';
+import { useAdminProfileStore } from '../../stores/adminProfile';
 
 defineProps({
   title: {
@@ -189,6 +245,7 @@ defineProps({
 const route = useRoute();
 const router = useRouter();
 const authStore = useAuthStore();
+const adminProfileStore = useAdminProfileStore();
 
 const mobileSidebarOpen = ref(false);
 const toastText = ref('');
@@ -204,24 +261,24 @@ const navGroups = [
   {
     title: 'Store',
     items: [
-      { key: 'products', label: 'Products', to: '/admin/products', ready: false, icon: Package },
-      { key: 'master', label: 'Brands & Categories', to: '/admin/brands', ready: false, icon: Tags },
-      { key: 'orders', label: 'Orders', to: '/admin/orders', ready: false, icon: ShoppingCart },
+      { key: 'products', label: 'Products', to: '/admin/products', ready: true, icon: Package },
+      { key: 'master', label: 'Brands & Categories', to: '/admin/brands', ready: true, icon: Tags },
+      { key: 'orders', label: 'Orders', to: '/admin/orders', ready: true, icon: ShoppingCart },
     ],
   },
   {
     title: 'Marketing & Users',
     items: [
-      { key: 'vouchers', label: 'Vouchers', to: '/admin/vouchers', ready: false, icon: TicketPercent },
-      { key: 'banners', label: 'Hero Banners', to: '/admin/banners', ready: false, icon: Image },
-      { key: 'users', label: 'Users', to: '/admin/users', ready: false, icon: Users },
-      { key: 'reviews', label: 'Reviews', to: '/admin/reviews', ready: false, icon: MessageSquare },
+      { key: 'vouchers', label: 'Vouchers', to: '/admin/vouchers', ready: true, icon: TicketPercent },
+      { key: 'banners', label: 'Hero Banners', to: '/admin/banners', ready: true, icon: Image },
+      { key: 'users', label: 'Users', to: '/admin/users', ready: true, icon: Users },
+      { key: 'reviews', label: 'Reviews', to: '/admin/reviews', ready: true, icon: MessageSquare },
     ],
   },
   {
     title: 'Analytics',
     items: [
-      { key: 'reports', label: 'Sales Reports', to: '/admin/reports', ready: false, icon: ChartColumn },
+      { key: 'reports', label: 'Sales Reports', to: '/admin/reports', ready: true, icon: ChartColumn },
     ],
   },
 ];
@@ -236,7 +293,7 @@ const formattedToday = computed(() =>
 );
 
 function isMenuActive(item) {
-  return item.ready && route.path === item.to;
+  return item.ready && (route.path === item.to || (item.to !== '/admin' && route.path.startsWith(item.to)));
 }
 
 function handleMenuClick(item) {
@@ -245,7 +302,7 @@ function handleMenuClick(item) {
     mobileSidebarOpen.value = false;
     return;
   }
-  showToast(`Halaman ${item.label} belum dibuat — saat ini baru Dashboard.`);
+  showToast(`Halaman ${item.label} belum dibuat.`);
 }
 
 function handleLogout() {

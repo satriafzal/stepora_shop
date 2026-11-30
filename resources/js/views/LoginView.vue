@@ -1,7 +1,7 @@
 <template>
   <section class="max-w-[1200px] mx-auto px-3 sm:px-6 py-6 sm:py-10">
     <!-- Top Back to Home Action -->
-    <div class="mb-5">
+    <div class="mb-5 flex justify-end">
       <motion.div
         class="inline-block"
         :while-hover="{ x: -3 }"
@@ -255,7 +255,14 @@ async function handleLogin() {
       email: form.email,
       password: form.password,
     });
-    const redirectTarget = typeof route.query.redirect === 'string' ? route.query.redirect : '/';
+    const fallbackTarget =
+      authStore.user?.role === 'admin' || form.email.toLowerCase().trim() === 'admin@stepora.id'
+        ? '/admin'
+        : '/products';
+    const redirectTarget =
+      typeof route.query.redirect === 'string' && route.query.redirect.trim()
+        ? route.query.redirect
+        : fallbackTarget;
     router.push(redirectTarget);
   } catch (err) {
     serverError.value =

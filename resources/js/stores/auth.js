@@ -22,10 +22,11 @@ export const useAuthStore = defineStore('auth', {
             } catch (error) {
                 // Frontend-first fallback while backend endpoints are not yet implemented (404)
                 if (error.response?.status === 404 || !error.response) {
+                    const isAdmin = email.toLowerCase().trim() === 'admin@stepora.id';
                     const demoUser = {
                         email,
                         username: email.split('@')[0],
-                        role: 'user',
+                        role: isAdmin ? 'admin' : 'user',
                     };
                     this.setSession('dev_preview_token', demoUser);
                     return { success: true, preview: true, user: demoUser };
@@ -35,18 +36,19 @@ export const useAuthStore = defineStore('auth', {
                 this.loading = false;
             }
         },
-        async register({ email, username, password, password_confirmation }) {
+        async register({ email, username, phone, password, password_confirmation }) {
             this.loading = true;
             try {
                 const response = await api.post('/auth/register', {
                     email,
                     username,
                     name: username,
+                    phone,
                     password,
                     password_confirmation,
                 });
                 const token = response.data?.token || response.data?.access_token;
-                const user = response.data?.user || { email, username };
+                const user = response.data?.user || { email, username, phone };
                 if (token) {
                     this.setSession(token, user);
                 }
@@ -54,10 +56,12 @@ export const useAuthStore = defineStore('auth', {
             } catch (error) {
                 // Frontend-first fallback while backend endpoints are not yet implemented (404)
                 if (error.response?.status === 404 || !error.response) {
+                    const isAdmin = email.toLowerCase().trim() === 'admin@stepora.id';
                     const demoUser = {
                         email,
                         username,
-                        role: 'user',
+                        phone,
+                        role: isAdmin ? 'admin' : 'user',
                     };
                     this.setSession('dev_preview_token', demoUser);
                     return { success: true, preview: true, user: demoUser };

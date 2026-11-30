@@ -15,6 +15,92 @@ export const VA_BANKS = [
 
 export const INITIAL_SAMPLE_ORDERS = [
     {
+        id: 9004,
+        order_code: 'SNK-20261130-7740',
+        address_snapshot: {
+            label: 'Rumah',
+            recipient_name: 'Nadia Kusuma',
+            phone: '0813-8899-1122',
+            address_line: 'Jl. Kemang Timur No. 18, Mampang Prapatan',
+            city: 'Jakarta Selatan',
+            province: 'DKI Jakarta',
+            postal_code: '12730',
+        },
+        items: [
+            {
+                product_id: 101,
+                product_name_snapshot: "WOMEN'S CANVAS CRUISER SLIP ON",
+                variant_snapshot: { color: 'Warm White (Standard Fit)', size: 38, sku: 'SNK-STE-101-STD-WAR-38' },
+                image: 'https://images.unsplash.com/photo-1525966222134-fcfa99b8ae77?auto=format&fit=crop&w=700&q=80',
+                unit_price: 1199000,
+                quantity: 1,
+                line_total: 1199000,
+                review: null,
+            },
+        ],
+        subtotal: 1199000,
+        shipping_cost: 25000,
+        discount_amount: 119900,
+        total_price: 1104100,
+        voucher_code: 'STEPORA10',
+        courier_name: 'SiCepat REG',
+        tracking_number: null,
+        payment_type: 'qris',
+        payment_method: 'QRIS',
+        payment_due_label: 'Lunas',
+        status: 'processing',
+        created_at: '2026-11-30T09:15:00.000Z',
+        created_label: '30 Nov 2026',
+    },
+    {
+        id: 9005,
+        order_code: 'SNK-20261129-6128',
+        address_snapshot: {
+            label: 'Apartemen',
+            recipient_name: 'Dimas Wahyudi',
+            phone: '0817-4455-9900',
+            address_line: 'Jl. Dago Pakar Barat No. 7, Coblong',
+            city: 'Bandung',
+            province: 'Jawa Barat',
+            postal_code: '40198',
+        },
+        items: [
+            {
+                product_id: 104,
+                product_name_snapshot: 'AIR ZOOM PEGASUS 41 ROAD RUNNER',
+                variant_snapshot: { color: 'Crimson Pulse (Regular Road)', size: 42, sku: 'SNK-NIK-104-STD-CRI-42' },
+                image: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=700&q=80',
+                unit_price: 2099000,
+                quantity: 1,
+                line_total: 2099000,
+                review: null,
+            },
+            {
+                product_id: 102,
+                product_name_snapshot: "MEN'S AERO CRUISER SLIP ON",
+                variant_snapshot: { color: 'Blizzard (Standard Fit)', size: 43, sku: 'SNK-STE-102-STD-BLI-43' },
+                image: 'https://images.unsplash.com/photo-1600185365483-26d7a4cc7519?auto=format&fit=crop&w=700&q=80',
+                unit_price: 1499000,
+                quantity: 1,
+                line_total: 1499000,
+                review: null,
+            },
+        ],
+        subtotal: 3598000,
+        shipping_cost: 0,
+        discount_amount: 150000,
+        total_price: 3448000,
+        voucher_code: 'SNEAKER150',
+        courier_name: 'JNE Reguler',
+        tracking_number: null,
+        payment_type: 'va',
+        payment_method: 'Virtual Account Mandiri',
+        payment_due_label: 'Lunas',
+        status: 'processing',
+        created_at: '2026-11-29T16:40:00.000Z',
+        created_label: '29 Nov 2026',
+    },
+    {
         id: 9001,
         order_code: 'SNK-20261128-8421',
         address_snapshot: {
@@ -324,4 +410,65 @@ export function markOrderCompleted(code) {
             order.status = 'completed';
         }
     });
+}
+
+export function shipOrderByAdmin(code, { courierName, trackingNumber }) {
+    return updateOrder(code, (order) => {
+        if (order.status !== 'processing') {
+            return;
+        }
+        order.courier_name = courierName;
+        order.tracking_number = trackingNumber;
+        order.status = 'shipped';
+    });
+}
+
+export function cancelOrderByAdmin(code, reason) {
+    let restoredUnits = 0;
+
+    const updatedOrder = updateOrder(code, (order) => {
+        if (order.status !== 'pending_payment' && order.status !== 'processing') {
+            return;
+        }
+        order.status = 'cancelled';
+        order.payment_due_label = 'Dibatalkan';
+        order.cancel_reason = reason || 'Pesanan dibatalkan oleh admin.';
+
+        try {
+            const rawProducts = JSON.parse(localStorage.getItem('stepora_admin_products') || 'null');
+            const hasStoredProducts = Array.isArray(rawProducts) && rawProducts.length > 0;
+
+            (order.items || []).forEach((item) => {
+                const qty = Number(item.quantity) || 1;
+                restoredUnits += qty;
+
+                if (!hasStoredProducts) {
+                    return;
+                }
+
+                const prod = rawProducts.find((p) => p.id === item.product_id);
+                if (!prod || !Array.isArray(prod.variantMatrix)) {
+                    return;
+                }
+
+                const sku = item.variant_snapshot?.sku;
+                const size = item.variant_snapshot?.size;
+                const variant =
+                    prod.variantMatrix.find((v) => sku && v.sku === sku) ||
+                    prod.variantMatrix.find((v) => Number(v.size) === Number(size));
+
+                if (variant) {
+                    variant.stock = (Number(variant.stock) || 0) + qty;
+                }
+            });
+
+            if (hasStoredProducts) {
+                localStorage.setItem('stepora_admin_products', JSON.stringify(rawProducts));
+            }
+        } catch {
+            // ignore storage errors in simulation
+        }
+    });
+
+    return { order: updatedOrder, restoredUnits };
 }

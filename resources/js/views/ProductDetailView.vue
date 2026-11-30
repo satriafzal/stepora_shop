@@ -298,7 +298,7 @@
           :key="review.id"
           class="p-4 rounded-xl bg-[#f5f4f0] space-y-2.5 flex flex-col justify-between"
         >
-          <div class="space-y-1.5">
+          <div class="space-y-2">
             <div class="flex items-center justify-between text-xs">
               <span class="font-bold text-[#212121]">★ {{ review.rating }}.0</span>
               <span class="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full bg-white text-neutral-600">
@@ -308,6 +308,13 @@
             <p class="text-xs text-neutral-700 leading-relaxed">
               "{{ review.comment }}"
             </p>
+            <div v-if="review.photo_url" class="pt-1">
+              <img
+                :src="review.photo_url"
+                alt="Foto Ulasan Pembeli"
+                class="w-14 h-14 sm:w-16 sm:h-16 rounded-lg object-cover border border-neutral-200/80 bg-white shadow-xs"
+              />
+            </div>
           </div>
 
           <div class="pt-2 border-t border-neutral-200/60 flex items-center justify-between text-[11px] text-neutral-500">

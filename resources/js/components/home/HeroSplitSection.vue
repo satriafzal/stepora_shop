@@ -123,14 +123,18 @@
                 </motion.p>
               </AnimatePresence>
 
-              <WordReveal
-                tag="h1"
-                text="Wildly Comfortable. Super Natural."
-                :immediate="true"
-                :delay="0.25"
-                :stagger="0.08"
-                wrapper-class="text-2xl sm:text-4xl xl:text-[42px] font-medium tracking-tight text-white leading-[1.12]"
-              />
+              <AnimatePresence mode="wait">
+                <motion.h1
+                  :key="currentSlide.id + '-' + currentSlide.headline"
+                  :initial="{ opacity: 0, y: 10 }"
+                  :animate="{ opacity: 1, y: 0 }"
+                  :exit="{ opacity: 0, y: -10 }"
+                  :transition="{ duration: 0.3 }"
+                  class="text-2xl sm:text-4xl xl:text-[42px] font-medium tracking-tight text-white leading-[1.12]"
+                >
+                  {{ currentSlide.headline }}
+                </motion.h1>
+              </AnimatePresence>
 
               <motion.div
                 :initial="{ opacity: 0, y: 14 }"
@@ -211,46 +215,13 @@ import { motion, AnimatePresence } from 'motion-v';
 import { ChevronLeft, ChevronRight } from 'lucide-vue-next';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import WordReveal from '../animations/WordReveal.vue';
+import { HERO_BANNERS_STORAGE_KEY, loadActiveHeroBanners } from '../../data/banners';
 
 gsap.registerPlugin(ScrollTrigger);
 
 const SLIDE_DURATION_MS = 2000;
 
-const heroSlides = [
-  {
-    id: 1,
-    tag: 'ALL NEW DASHER NZ COLLECTION',
-    callout: 'EVER HAVE\nA CLOUD HUG\nYOUR FEET?',
-    leftImage: 'https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?auto=format&fit=crop&w=800&q=75',
-    rightImage: 'https://images.unsplash.com/photo-1595950653106-6c9ebd614d3a?auto=format&fit=crop&w=1000&q=75',
-    headline: 'Wildly Comfortable. Super Natural.',
-  },
-  {
-    id: 2,
-    tag: 'AERO PULSE PERFORMANCE DROP',
-    callout: 'LIGHTER THAN\nYOUR MORNING\nSTRIDE.',
-    leftImage: 'https://images.unsplash.com/photo-1529139574466-a303027c1d8b?auto=format&fit=crop&w=800&q=75',
-    rightImage: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=1000&q=75',
-    headline: 'Engineered Cushioning.',
-  },
-  {
-    id: 3,
-    tag: 'CLOUD CRUISER EVERYDAY SERIES',
-    callout: 'ZERO BREAK-IN.\nALL DAY\nSOFTNESS.',
-    leftImage: 'https://images.unsplash.com/photo-1483985988355-763728e1935b?auto=format&fit=crop&w=800&q=75',
-    rightImage: 'https://images.unsplash.com/photo-1600185365483-26d7a4cc7519?auto=format&fit=crop&w=1000&q=75',
-    headline: 'Clean Monochrome Silhouettes.',
-  },
-  {
-    id: 4,
-    tag: 'TERRA STRIDE NATURAL KNIT',
-    callout: 'BREATHABLE\nKNIT FOR\nEVERY MILE.',
-    leftImage: 'https://images.unsplash.com/photo-1509631179647-0177331693ae?auto=format&fit=crop&w=800&q=75',
-    rightImage: 'https://images.unsplash.com/photo-1606107557195-0e29a4b5b4aa?auto=format&fit=crop&w=1000&q=75',
-    headline: 'Built For Street & Trail.',
-  },
-];
+const heroSlides = ref(loadActiveHeroBanners());
 
 const activeSlideIndex = ref(0);
 const heroRef = ref(null);
@@ -260,12 +231,15 @@ const rightParallaxRef = ref(null);
 let slideInterval = null;
 let gsapCtx = null;
 
-const currentSlide = computed(() => heroSlides[activeSlideIndex.value]);
+const currentSlide = computed(() => heroSlides.value[activeSlideIndex.value] || heroSlides.value[0]);
 
 function startAutoSlide() {
   stopAutoSlide();
+  if (heroSlides.value.length <= 1) {
+    return;
+  }
   slideInterval = setInterval(() => {
-    activeSlideIndex.value = (activeSlideIndex.value + 1) % heroSlides.length;
+    activeSlideIndex.value = (activeSlideIndex.value + 1) % heroSlides.value.length;
   }, SLIDE_DURATION_MS);
 }
 
@@ -277,13 +251,19 @@ function stopAutoSlide() {
 }
 
 function nextSlide() {
-  activeSlideIndex.value = (activeSlideIndex.value + 1) % heroSlides.length;
+  if (heroSlides.value.length <= 1) {
+    return;
+  }
+  activeSlideIndex.value = (activeSlideIndex.value + 1) % heroSlides.value.length;
   startAutoSlide();
 }
 
 function prevSlide() {
+  if (heroSlides.value.length <= 1) {
+    return;
+  }
   activeSlideIndex.value =
-    (activeSlideIndex.value - 1 + heroSlides.length) % heroSlides.length;
+    (activeSlideIndex.value - 1 + heroSlides.value.length) % heroSlides.value.length;
   startAutoSlide();
 }
 
@@ -292,17 +272,20 @@ function goToSlide(index) {
   startAutoSlide();
 }
 
-function preloadSlideImages() {
-  heroSlides.forEach((slide) => {
-    const imgLeft = new Image();
-    imgLeft.src = slide.leftImage;
-    const imgRight = new Image();
-    imgRight.src = slide.rightImage;
-  });
+function syncHeroBannersFromStorage(event) {
+  if (event && event.key && event.key !== HERO_BANNERS_STORAGE_KEY) {
+    return;
+  }
+  heroSlides.value = loadActiveHeroBanners();
+  if (activeSlideIndex.value >= heroSlides.value.length) {
+    activeSlideIndex.value = 0;
+  }
+  startAutoSlide();
 }
 
 onMounted(() => {
   startAutoSlide();
+  window.addEventListener('storage', syncHeroBannersFromStorage);
 
   gsapCtx = gsap.context(() => {
     const targets = [leftParallaxRef.value, rightParallaxRef.value].filter(Boolean);
@@ -325,6 +308,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   stopAutoSlide();
+  window.removeEventListener('storage', syncHeroBannersFromStorage);
   if (gsapCtx) {
     gsapCtx.revert();
   }
