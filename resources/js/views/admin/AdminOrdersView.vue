@@ -346,10 +346,11 @@
 
 <script setup>
 import { ref, computed } from 'vue';
+import { useRoute } from 'vue-router';
 import AdminLayout from '../../components/admin/AdminLayout.vue';
 import AdminOrderDetailModal from '../../components/admin/AdminOrderDetailModal.vue';
 import AdminOrderPrintModal from '../../components/admin/AdminOrderPrintModal.vue';
-import { Eye, FileText, Printer, RefreshCw, Search, Truck } from 'lucide-vue-next';
+import { Eye, FileText, Printer, RefreshCw, Search, Truck } from '../../icons';
 import {
   ORDER_STATUS_META,
   cancelOrderByAdmin,
@@ -359,11 +360,17 @@ import {
 } from '../../data/orders';
 import { formatRupiah } from '../../utils/formatters';
 
+const route = useRoute();
 const orders = ref(loadOrders());
 
-// Filters
-const statusFilter = ref('all');
-const searchQuery = ref('');
+// Filters (supports deep-linking from Admin Dashboard)
+const validStatuses = ['all', 'pending_payment', 'processing', 'shipped', 'completed', 'cancelled'];
+const initialStatus =
+  typeof route.query.status === 'string' && validStatuses.includes(route.query.status)
+    ? route.query.status
+    : 'all';
+const statusFilter = ref(initialStatus);
+const searchQuery = ref(typeof route.query.q === 'string' ? route.query.q : '');
 const dateFrom = ref('');
 const dateTo = ref('');
 

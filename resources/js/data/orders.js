@@ -4,6 +4,8 @@
  * dan pembatalan otomatis wajib dipindahkan ke server (Laravel + payment gateway).
  */
 
+import { incrementVoucherUsage, restoreVoucherUsage } from './vouchers';
+
 export const PAYMENT_TIMEOUT_SECONDS = 5 * 60;
 
 export const VA_BANKS = [
@@ -360,6 +362,10 @@ export function createPendingOrder(payload) {
     orders.unshift(order);
     saveOrders(orders);
 
+    if (order.voucher_code) {
+        incrementVoucherUsage(order.voucher_code);
+    }
+
     return order;
 }
 
@@ -382,6 +388,9 @@ export function markOrderExpired(code) {
         order.status = 'cancelled';
         order.payment_due_label = 'Kedaluwarsa';
         order.cancel_reason = 'Batas waktu pembayaran habis. Pesanan gagal dibuat.';
+        if (order.voucher_code) {
+            restoreVoucherUsage(order.voucher_code);
+        }
     });
 }
 
@@ -393,6 +402,9 @@ export function cancelOrderByUser(code) {
         order.status = 'cancelled';
         order.payment_due_label = 'Dibatalkan';
         order.cancel_reason = 'Pesanan dibatalkan oleh pembeli.';
+        if (order.voucher_code) {
+            restoreVoucherUsage(order.voucher_code);
+        }
     });
 }
 
@@ -433,6 +445,9 @@ export function cancelOrderByAdmin(code, reason) {
         order.status = 'cancelled';
         order.payment_due_label = 'Dibatalkan';
         order.cancel_reason = reason || 'Pesanan dibatalkan oleh admin.';
+        if (order.voucher_code) {
+            restoreVoucherUsage(order.voucher_code);
+        }
 
         try {
             const rawProducts = JSON.parse(localStorage.getItem('stepora_admin_products') || 'null');

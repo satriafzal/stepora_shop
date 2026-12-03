@@ -3,7 +3,7 @@
     <!-- Top Breadcrumb -->
     <div class="flex items-center justify-between text-xs text-neutral-500">
       <div class="flex items-center gap-2">
-        <router-link to="/" class="hover:text-[#212121] transition-colors">Home</router-link>
+        <router-link to="/products" class="hover:text-[#212121] transition-colors">Catalog</router-link>
         <span>/</span>
         <router-link to="/orders" class="hover:text-[#212121] transition-colors">My Orders</router-link>
         <span>/</span>

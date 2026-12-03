@@ -1,5 +1,5 @@
 <template>
-  <div class="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-8">
+  <div class="max-w-6xl mx-auto px-4 sm:px-6 pt-6 sm:pt-10 pb-28 md:pb-10 space-y-8">
     <!-- Top Breadcrumb -->
     <div class="flex items-center justify-between text-xs text-neutral-500">
       <div class="flex items-center gap-2">
@@ -364,50 +364,99 @@
     </section>
 
     <!-- Size Chart Modal -->
+    <Teleport to="body">
+      <div
+        v-if="sizeChartOpen"
+        class="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+        @click.self="sizeChartOpen = false"
+      >
+        <div class="bg-white rounded-2xl max-w-lg w-full overflow-hidden shadow-xl border border-neutral-200">
+          <div class="px-5 py-4 border-b border-neutral-100 flex items-center justify-between">
+            <h3 class="text-sm font-bold uppercase tracking-wider text-[#212121]">
+              Panduan Ukuran (Size Chart)
+            </h3>
+            <button
+              type="button"
+              @click="sizeChartOpen = false"
+              class="p-1 rounded-full hover:bg-neutral-100 text-neutral-500 cursor-pointer"
+            >
+              <X class="w-4 h-4" />
+            </button>
+          </div>
+
+          <div class="p-5 overflow-x-auto">
+            <table class="w-full text-xs text-left">
+              <thead class="bg-[#f5f4f0] text-[11px] font-bold uppercase text-[#212121]">
+                <tr>
+                  <th class="py-2.5 px-3">EU</th>
+                  <th class="py-2.5 px-3">US Men</th>
+                  <th class="py-2.5 px-3">US Women</th>
+                  <th class="py-2.5 px-3">UK</th>
+                  <th class="py-2.5 px-3">CM</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-neutral-100">
+                <tr
+                  v-for="row in SIZE_CHART_DATA"
+                  :key="row.eu"
+                  :class="selectedSizeEu === row.eu ? 'bg-[#212121] text-white font-bold' : ''"
+                >
+                  <td class="py-2 px-3 font-semibold">EU {{ row.eu }}</td>
+                  <td class="py-2 px-3">{{ row.usMen }}</td>
+                  <td class="py-2 px-3">{{ row.usWomen }}</td>
+                  <td class="py-2 px-3">{{ row.uk }}</td>
+                  <td class="py-2 px-3">{{ row.cm }} cm</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </Teleport>
+
+    <!-- Sticky Mobile Bottom Action Bar -->
     <div
-      v-if="sizeChartOpen"
-      class="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
-      @click.self="sizeChartOpen = false"
+      class="fixed bottom-0 inset-x-0 z-40 md:hidden bg-white/95 backdrop-blur-md border-t border-neutral-200/90 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-8px_24px_-12px_rgba(0,0,0,0.14)]"
     >
-      <div class="bg-white rounded-2xl max-w-lg w-full overflow-hidden shadow-xl border border-neutral-200">
-        <div class="px-5 py-4 border-b border-neutral-100 flex items-center justify-between">
-          <h3 class="text-sm font-bold uppercase tracking-wider text-[#212121]">
-            Panduan Ukuran (Size Chart)
-          </h3>
-          <button
-            type="button"
-            @click="sizeChartOpen = false"
-            class="p-1 rounded-full hover:bg-neutral-100 text-neutral-500 cursor-pointer"
-          >
-            <X class="w-4 h-4" />
-          </button>
+      <div class="flex items-center justify-between gap-3">
+        <!-- Price & Active Variant Summary -->
+        <div class="min-w-0">
+          <p class="text-[11px] text-neutral-500 truncate">
+            <span>{{ activeVariant.color }}</span>
+            <span class="mx-1">&bull;</span>
+            <span v-if="selectedSizeObj && selectedSizeObj.stock > 0" class="font-semibold text-[#212121]">
+              EU {{ selectedSizeEu }}<template v-if="quantity > 1"> &times;{{ quantity }}</template>
+            </span>
+            <span v-else class="font-semibold text-red-600">Stok Habis</span>
+          </p>
+          <p class="text-sm font-bold text-[#212121] tracking-tight truncate">
+            {{ formatRupiah(finalUnitPrice * quantity) }}
+          </p>
         </div>
 
-        <div class="p-5 overflow-x-auto">
-          <table class="w-full text-xs text-left">
-            <thead class="bg-[#f5f4f0] text-[11px] font-bold uppercase text-[#212121]">
-              <tr>
-                <th class="py-2.5 px-3">EU</th>
-                <th class="py-2.5 px-3">US Men</th>
-                <th class="py-2.5 px-3">US Women</th>
-                <th class="py-2.5 px-3">UK</th>
-                <th class="py-2.5 px-3">CM</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-neutral-100">
-              <tr
-                v-for="row in SIZE_CHART_DATA"
-                :key="row.eu"
-                :class="selectedSizeEu === row.eu ? 'bg-[#212121] text-white font-bold' : ''"
-              >
-                <td class="py-2 px-3 font-semibold">EU {{ row.eu }}</td>
-                <td class="py-2 px-3">{{ row.usMen }}</td>
-                <td class="py-2 px-3">{{ row.usWomen }}</td>
-                <td class="py-2 px-3">{{ row.uk }}</td>
-                <td class="py-2 px-3">{{ row.cm }} cm</td>
-              </tr>
-            </tbody>
-          </table>
+        <!-- Wishlist + Sticky Add to Bag -->
+        <div class="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            @click="toggleWishlist"
+            class="w-10 h-10 rounded-full bg-[#f5f4f0] active:scale-95 flex items-center justify-center text-[#212121] transition-transform cursor-pointer"
+            aria-label="Save to wishlist"
+          >
+            <Heart
+              class="w-4 h-4"
+              :class="isWishlisted ? 'fill-red-500 text-red-500' : ''"
+            />
+          </button>
+
+          <button
+            type="button"
+            :disabled="!selectedSizeObj || selectedSizeObj.stock === 0"
+            @click="handleAddToCart"
+            class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-[#212121] text-white text-xs font-bold tracking-wider uppercase active:scale-[0.98] disabled:opacity-40 transition-all cursor-pointer"
+          >
+            <ShoppingBag class="w-4 h-4 shrink-0" />
+            <span>{{ !selectedSizeObj || selectedSizeObj.stock === 0 ? 'Habis' : 'Add to Bag' }}</span>
+          </button>
         </div>
       </div>
     </div>
@@ -415,10 +464,10 @@
     <!-- Simple Toast Notification -->
     <div
       v-if="toastText"
-      class="fixed bottom-6 right-6 z-50 bg-[#212121] text-white px-5 py-3 rounded-full shadow-lg text-xs font-medium flex items-center gap-3"
+      class="fixed bottom-24 md:bottom-6 right-4 sm:right-6 z-50 bg-[#212121] text-white px-5 py-3 rounded-full shadow-lg text-xs font-medium flex items-center gap-3 max-w-[calc(100vw-2rem)]"
     >
-      <span>{{ toastText }}</span>
-      <router-link to="/cart" class="underline font-bold">
+      <span class="truncate">{{ toastText }}</span>
+      <router-link to="/cart" class="underline font-bold shrink-0">
         View Bag
       </router-link>
     </div>
@@ -428,7 +477,7 @@
 <script setup>
 import { ref, computed, watch } from 'vue';
 import { useRoute } from 'vue-router';
-import { ArrowLeft, ChevronLeft, ChevronRight, Heart, X } from 'lucide-vue-next';
+import { ArrowLeft, ChevronLeft, ChevronRight, Heart, ShoppingBag, X } from '../icons';
 import { useCartStore } from '../stores/cart';
 import { useWishlistStore } from '../stores/wishlist';
 import { CATALOG_SNEAKERS, SIZE_CHART_DATA, getSneakerBySlug } from '../data/sneakers';

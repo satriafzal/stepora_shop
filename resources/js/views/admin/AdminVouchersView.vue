@@ -383,101 +383,12 @@ import {
   TicketPercent,
   Trash2,
   TriangleAlert,
-} from 'lucide-vue-next';
+} from '../../icons';
 import { loadOrders } from '../../data/orders';
+import { getVoucherStatus, loadVouchers, saveVouchers } from '../../data/vouchers';
 import { formatRupiah } from '../../utils/formatters';
 
-const STORAGE_KEY = 'stepora_admin_vouchers';
-
-function relativeDate(offsetDays) {
-  return new Date(Date.now() + offsetDays * 86400000).toISOString().slice(0, 10);
-}
-
-function buildDefaultVouchers() {
-  return [
-    {
-      id: 1,
-      code: 'STEPORA10',
-      discount_type: 'percentage',
-      discount_value: 10,
-      max_discount: 250000,
-      min_purchase: 0,
-      quota: 200,
-      used_count: 68,
-      start_date: relativeDate(-20),
-      expired_at: relativeDate(30),
-      is_active: true,
-    },
-    {
-      id: 2,
-      code: 'WELCOME50',
-      discount_type: 'fixed',
-      discount_value: 50000,
-      max_discount: null,
-      min_purchase: 1000000,
-      quota: 150,
-      used_count: 42,
-      start_date: relativeDate(-15),
-      expired_at: relativeDate(45),
-      is_active: true,
-    },
-    {
-      id: 3,
-      code: 'SNEAKER150',
-      discount_type: 'fixed',
-      discount_value: 150000,
-      max_discount: null,
-      min_purchase: 2000000,
-      quota: 50,
-      used_count: 37,
-      start_date: relativeDate(-10),
-      expired_at: relativeDate(15),
-      is_active: true,
-    },
-    {
-      id: 4,
-      code: 'YEAREND20',
-      discount_type: 'percentage',
-      discount_value: 20,
-      max_discount: 400000,
-      min_purchase: 1500000,
-      quota: 100,
-      used_count: 0,
-      start_date: relativeDate(10),
-      expired_at: relativeDate(40),
-      is_active: true,
-    },
-    {
-      id: 5,
-      code: 'OKTOBER100',
-      discount_type: 'fixed',
-      discount_value: 100000,
-      max_discount: null,
-      min_purchase: 1200000,
-      quota: 80,
-      used_count: 61,
-      start_date: relativeDate(-60),
-      expired_at: relativeDate(-5),
-      is_active: true,
-    },
-  ];
-}
-
-function loadInitialVouchers() {
-  try {
-    const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
-    if (Array.isArray(raw) && raw.length > 0) {
-      return raw;
-    }
-  } catch {
-    // fallback to defaults
-  }
-  const seeded = buildDefaultVouchers();
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(seeded));
-  return seeded;
-}
-
-const vouchers = ref(loadInitialVouchers());
+const vouchers = ref(loadVouchers());
 const pendingOrdersCount = computed(
   () => loadOrders().filter((o) => o.status === 'processing').length
 );
@@ -493,24 +404,11 @@ const toastText = ref('');
 let toastTimer = null;
 
 function persistVouchers() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(vouchers.value));
+  saveVouchers(vouchers.value);
 }
 
 function getComputedStatus(voucher) {
-  const today = new Date().toISOString().slice(0, 10);
-  if (!voucher.is_active) {
-    return 'inactive';
-  }
-  if (voucher.expired_at && voucher.expired_at < today) {
-    return 'expired';
-  }
-  if (Number(voucher.used_count) >= Number(voucher.quota)) {
-    return 'exhausted';
-  }
-  if (voucher.start_date && voucher.start_date > today) {
-    return 'scheduled';
-  }
-  return 'active';
+  return getVoucherStatus(voucher);
 }
 
 function statusLabel(voucher) {

@@ -1,14 +1,36 @@
 import { defineStore } from 'pinia';
 import api from '../services/api';
 
+function readStoredToken() {
+    const token = localStorage.getItem('stepora_token');
+    if (!token || token === 'dev_preview_token') {
+        localStorage.removeItem('stepora_token');
+        localStorage.removeItem('stepora_user');
+        return null;
+    }
+    return token;
+}
+
+function readStoredUser() {
+    if (!readStoredToken()) {
+        return null;
+    }
+    try {
+        return JSON.parse(localStorage.getItem('stepora_user') || 'null');
+    } catch {
+        return null;
+    }
+}
+
 export const useAuthStore = defineStore('auth', {
     state: () => ({
-        user: JSON.parse(localStorage.getItem('stepora_user') || 'null'),
-        token: localStorage.getItem('stepora_token') || null,
+        user: readStoredUser(),
+        token: readStoredToken(),
         loading: false,
     }),
     getters: {
-        isAuthenticated: (state) => !!state.token,
+        isAuthenticated: (state) => Boolean(state.token && state.token !== 'dev_preview_token'),
+        isAdmin: (state) => state.user?.role === 'admin',
     },
     actions: {
         async login({ email, password }) {
@@ -16,22 +38,9 @@ export const useAuthStore = defineStore('auth', {
             try {
                 const response = await api.post('/auth/login', { email, password });
                 const token = response.data?.token || response.data?.access_token;
-                const user = response.data?.user || { email, username: email.split('@')[0] };
+                const user = response.data?.user;
                 this.setSession(token, user);
                 return { success: true, user };
-            } catch (error) {
-                // Frontend-first fallback while backend endpoints are not yet implemented (404)
-                if (error.response?.status === 404 || !error.response) {
-                    const isAdmin = email.toLowerCase().trim() === 'admin@stepora.id';
-                    const demoUser = {
-                        email,
-                        username: email.split('@')[0],
-                        role: isAdmin ? 'admin' : 'user',
-                    };
-                    this.setSession('dev_preview_token', demoUser);
-                    return { success: true, preview: true, user: demoUser };
-                }
-                throw error;
             } finally {
                 this.loading = false;
             }
@@ -48,43 +57,55 @@ export const useAuthStore = defineStore('auth', {
                     password_confirmation,
                 });
                 const token = response.data?.token || response.data?.access_token;
-                const user = response.data?.user || { email, username, phone };
+                const user = response.data?.user;
                 if (token) {
                     this.setSession(token, user);
                 }
                 return { success: true, user };
-            } catch (error) {
-                // Frontend-first fallback while backend endpoints are not yet implemented (404)
-                if (error.response?.status === 404 || !error.response) {
-                    const isAdmin = email.toLowerCase().trim() === 'admin@stepora.id';
-                    const demoUser = {
-                        email,
-                        username,
-                        phone,
-                        role: isAdmin ? 'admin' : 'user',
-                    };
-                    this.setSession('dev_preview_token', demoUser);
-                    return { success: true, preview: true, user: demoUser };
-                }
-                throw error;
             } finally {
                 this.loading = false;
             }
         },
         async fetchUser() {
             if (!this.token || this.token === 'dev_preview_token') {
-                return;
+                this.clearSession();
+                return null;
             }
             try {
                 this.loading = true;
-                const response = await api.get('/user');
-                this.user = response.data;
-                localStorage.setItem('stepora_user', JSON.stringify(this.user));
+                const response = await api.get('/auth/me');
+                const user = response.data?.user || response.data;
+                this.user = user;
+                localStorage.setItem('stepora_user', JSON.stringify(user));
+                return user;
             } catch {
-                this.logout();
+                this.clearSession();
+                return null;
             } finally {
                 this.loading = false;
             }
+        },
+        async updateProfile({ name, username, email, phone }) {
+            const response = await api.put('/profile', {
+                name: name || username,
+                username,
+                email,
+                phone,
+            });
+            const user = response.data?.user;
+            if (user) {
+                this.user = user;
+                localStorage.setItem('stepora_user', JSON.stringify(user));
+            }
+            return response.data;
+        },
+        async updatePassword({ current_password, password, password_confirmation }) {
+            const response = await api.put('/profile/password', {
+                current_password,
+                password,
+                password_confirmation,
+            });
+            return response.data;
         },
         setSession(token, user) {
             this.token = token;
@@ -92,15 +113,24 @@ export const useAuthStore = defineStore('auth', {
             localStorage.setItem('stepora_token', token);
             localStorage.setItem('stepora_user', JSON.stringify(user));
         },
-        setToken(token) {
-            this.token = token;
-            localStorage.setItem('stepora_token', token);
-        },
-        logout() {
+        clearSession() {
             this.user = null;
             this.token = null;
             localStorage.removeItem('stepora_token');
             localStorage.removeItem('stepora_user');
+        },
+        async logout() {
+            const currentToken = this.token;
+            this.clearSession();
+            if (currentToken && currentToken !== 'dev_preview_token') {
+                try {
+                    await api.post('/auth/logout', {}, {
+                        headers: { Authorization: `Bearer ${currentToken}` },
+                    });
+                } catch {
+                    // ignore token revoke errors if already expired
+                }
+            }
         },
     },
 });

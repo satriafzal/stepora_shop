@@ -444,9 +444,10 @@
 
 <script setup>
 import { ref, computed } from 'vue';
+import { useRoute } from 'vue-router';
 import AdminLayout from '../../components/admin/AdminLayout.vue';
 import AdminProductModal from '../../components/admin/AdminProductModal.vue';
-import { Archive, Eye, Pencil, Plus, RefreshCw, Search, Trash2, TriangleAlert } from 'lucide-vue-next';
+import { Archive, Eye, Pencil, Plus, RefreshCw, Search, Trash2, TriangleAlert } from '../../icons';
 import { CATALOG_SNEAKERS, FILTER_BRANDS, FILTER_CATEGORIES } from '../../data/sneakers';
 import { loadOrders } from '../../data/orders';
 import { formatRupiah } from '../../utils/formatters';
@@ -529,12 +530,19 @@ const pendingOrdersCount = computed(
   () => loadOrders().filter((o) => o.status === 'processing').length
 );
 
-// Filters
-const searchQuery = ref('');
+const route = useRoute();
+
+// Filters (supports deep-linking from Admin Dashboard)
+const validStockFilters = ['all', 'low', 'out', 'healthy'];
+const initialStockFilter =
+  typeof route.query.stock === 'string' && validStockFilters.includes(route.query.stock)
+    ? route.query.stock
+    : 'all';
+const searchQuery = ref(typeof route.query.q === 'string' ? route.query.q : '');
 const brandFilter = ref('all');
 const categoryFilter = ref('all');
 const statusFilter = ref('all');
-const stockFilter = ref('all');
+const stockFilter = ref(initialStockFilter);
 
 // Modal & Toast States
 const modalOpen = ref(false);

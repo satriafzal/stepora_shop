@@ -74,17 +74,9 @@
         </nav>
       </div>
 
-      <!-- Footer: Storefront Shortcut + Admin Identity + Logout -->
+      <!-- Footer: Admin Identity + Logout -->
       <div class="p-4 border-t border-neutral-100 space-y-3 bg-white">
-        <router-link
-          to="/"
-          class="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-[#f5f4f0] hover:bg-[#eceae4] text-xs font-semibold text-[#212121] transition-colors"
-        >
-          <span>Lihat Storefront</span>
-          <ExternalLink class="w-3.5 h-3.5 text-neutral-500" />
-        </router-link>
-
-        <div class="flex items-center justify-between gap-2 pt-1">
+        <div class="flex items-center justify-between gap-2">
           <router-link
             to="/admin/profile"
             @click="mobileSidebarOpen = false"
@@ -305,8 +297,8 @@ function handleMenuClick(item) {
   showToast(`Halaman ${item.label} belum dibuat.`);
 }
 
-function handleLogout() {
-  authStore.logout();
+async function handleLogout() {
+  await authStore.logout();
   router.push('/');
 }
 

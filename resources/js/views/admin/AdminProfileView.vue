@@ -414,8 +414,8 @@ function savePassword() {
   showToast('Password admin berhasil diperbarui.');
 }
 
-function handleLogout() {
-  authStore.logout();
+async function handleLogout() {
+  await authStore.logout();
   router.push('/');
 }
 

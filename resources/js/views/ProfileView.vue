@@ -72,10 +72,11 @@
 </template>
 
 <script setup>
-import { ref } from 'vue';
+import { ref, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
-import { LogOut } from 'lucide-vue-next';
+import { LogOut } from '../icons';
 import { useAuthStore } from '../stores/auth';
+import api from '../services/api';
 import ProfileInfoCard from '../components/profile/ProfileInfoCard.vue';
 import ProfileSecurityCard from '../components/profile/ProfileSecurityCard.vue';
 import ProfileAddressManager from '../components/profile/ProfileAddressManager.vue';
@@ -83,47 +84,47 @@ import ProfileAddressManager from '../components/profile/ProfileAddressManager.v
 const router = useRouter();
 const authStore = useAuthStore();
 
-const addresses = ref(
-  JSON.parse(localStorage.getItem('stepora_addresses') || 'null') || [
-    {
-      id: 1,
-      label: 'Rumah',
-      recipient_name: 'Raka Pratama',
-      phone: '0812-3456-7890',
-      address_line: 'Jl. Senopati Raya No. 45, Kebayoran Baru',
-      city: 'Jakarta Selatan',
-      province: 'DKI Jakarta',
-      postal_code: '12190',
-      is_default: true,
-    },
-    {
-      id: 2,
-      label: 'Kantor',
-      recipient_name: 'Raka Pratama',
-      phone: '0812-3456-7890',
-      address_line: 'Menara Sudirman Lt. 12, Jl. Jend. Sudirman Kav. 60',
-      city: 'Jakarta Selatan',
-      province: 'DKI Jakarta',
-      postal_code: '12190',
-      is_default: false,
-    },
-  ]
-);
-
+const addresses = ref([]);
 const toastText = ref('');
 let toastTimer = null;
 
-function saveProfile(formData) {
-  if (authStore.user) {
-    authStore.user.username = formData.username;
-    authStore.user.email = formData.email;
-    authStore.user.phone = formData.phone;
-    localStorage.setItem('stepora_user', JSON.stringify(authStore.user));
-  }
-  showToast('Profil berhasil diperbarui.');
+function extractErrorMessage(err, fallback) {
+  const firstFieldError = err.response?.data?.errors
+    ? Object.values(err.response.data.errors).flat()[0]
+    : null;
+  return firstFieldError || err.response?.data?.message || fallback;
 }
 
-function savePassword({ current, newPassword, confirmPassword }, resetCallback) {
+async function fetchAddresses() {
+  try {
+    const response = await api.get('/addresses');
+    addresses.value = response.data?.addresses || [];
+    localStorage.setItem('stepora_addresses', JSON.stringify(addresses.value));
+  } catch (err) {
+    showToast(extractErrorMessage(err, 'Gagal memuat buku alamat.'));
+  }
+}
+
+onMounted(async () => {
+  await authStore.fetchUser();
+  await fetchAddresses();
+});
+
+async function saveProfile(formData) {
+  try {
+    const result = await authStore.updateProfile({
+      name: formData.username,
+      username: formData.username,
+      email: formData.email,
+      phone: formData.phone,
+    });
+    showToast(result?.message || 'Profil berhasil diperbarui.');
+  } catch (err) {
+    showToast(extractErrorMessage(err, 'Gagal memperbarui profil.'));
+  }
+}
+
+async function savePassword({ current, newPassword, confirmPassword }, resetCallback) {
   if (newPassword.length < 8) {
     showToast('Password baru minimal 8 karakter.');
     return;
@@ -132,58 +133,59 @@ function savePassword({ current, newPassword, confirmPassword }, resetCallback) 
     showToast('Konfirmasi password baru tidak cocok.');
     return;
   }
-  if (resetCallback) {
-    resetCallback();
-  }
-  showToast('Password berhasil diperbarui.');
-}
 
-function saveAddress(addrData) {
-  if (addrData.id) {
-    const idx = addresses.value.findIndex((a) => a.id === addrData.id);
-    if (idx !== -1) {
-      addresses.value[idx] = {
-        ...addresses.value[idx],
-        ...addrData,
-      };
-    }
-    showToast('Alamat berhasil diperbarui.');
-  } else {
-    addresses.value.push({
-      id: Date.now(),
-      ...addrData,
-      is_default: addresses.value.length === 0,
+  try {
+    const result = await authStore.updatePassword({
+      current_password: current,
+      password: newPassword,
+      password_confirmation: confirmPassword,
     });
-    showToast('Alamat baru berhasil ditambahkan.');
+    if (resetCallback) {
+      resetCallback();
+    }
+    showToast(result?.message || 'Password berhasil diperbarui.');
+  } catch (err) {
+    showToast(extractErrorMessage(err, 'Gagal memperbarui password.'));
   }
-  persistAddresses();
 }
 
-function setDefaultAddress(id) {
-  addresses.value.forEach((a) => {
-    a.is_default = a.id === id;
-  });
-  addresses.value.sort((a, b) => Number(b.is_default) - Number(a.is_default));
-  persistAddresses();
-  showToast('Alamat utama berhasil diubah.');
-}
-
-function deleteAddress(id) {
-  const target = addresses.value.find((a) => a.id === id);
-  addresses.value = addresses.value.filter((a) => a.id !== id);
-  if (target?.is_default && addresses.value.length > 0) {
-    addresses.value[0].is_default = true;
+async function saveAddress(addrData) {
+  try {
+    if (addrData.id) {
+      await api.put(`/addresses/${addrData.id}`, addrData);
+      showToast('Alamat berhasil diperbarui.');
+    } else {
+      await api.post('/addresses', addrData);
+      showToast('Alamat baru berhasil ditambahkan.');
+    }
+    await fetchAddresses();
+  } catch (err) {
+    showToast(extractErrorMessage(err, 'Gagal menyimpan alamat.'));
   }
-  persistAddresses();
-  showToast('Alamat dihapus.');
 }
 
-function persistAddresses() {
-  localStorage.setItem('stepora_addresses', JSON.stringify(addresses.value));
+async function setDefaultAddress(id) {
+  try {
+    await api.patch(`/addresses/${id}/default`);
+    await fetchAddresses();
+    showToast('Alamat utama berhasil diubah.');
+  } catch (err) {
+    showToast(extractErrorMessage(err, 'Gagal mengubah alamat utama.'));
+  }
 }
 
-function handleLogout() {
-  authStore.logout();
+async function deleteAddress(id) {
+  try {
+    await api.delete(`/addresses/${id}`);
+    await fetchAddresses();
+    showToast('Alamat dihapus.');
+  } catch (err) {
+    showToast(extractErrorMessage(err, 'Gagal menghapus alamat.'));
+  }
+}
+
+async function handleLogout() {
+  await authStore.logout();
   router.push('/');
 }
 

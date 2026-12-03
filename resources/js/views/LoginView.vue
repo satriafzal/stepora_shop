@@ -265,8 +265,15 @@ async function handleLogin() {
         : fallbackTarget;
     router.push(redirectTarget);
   } catch (err) {
+    const fieldErrors = err.response?.data?.errors;
+    if (fieldErrors) {
+      if (fieldErrors.email?.[0]) errors.email = fieldErrors.email[0];
+      if (fieldErrors.password?.[0]) errors.password = fieldErrors.password[0];
+    }
     serverError.value =
-      err.response?.data?.message || 'Email atau password tidak sesuai. Silakan coba lagi.';
+      fieldErrors?.email?.[0] ||
+      err.response?.data?.message ||
+      'Email atau password tidak sesuai. Silakan coba lagi.';
   }
 }
 </script>

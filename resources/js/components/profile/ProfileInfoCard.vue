@@ -67,21 +67,21 @@ const props = defineProps({
 const emit = defineEmits(['save']);
 
 const form = reactive({
-  username: props.user?.username || 'Raka Pratama',
-  email: props.user?.email || 'raka.pratama@stepora.id',
-  phone: props.user?.phone || '0812-3456-7890',
+  username: props.user?.username || props.user?.name || '',
+  email: props.user?.email || '',
+  phone: props.user?.phone || '',
 });
 
 watch(
   () => props.user,
   (newUser) => {
     if (newUser) {
-      form.username = newUser.username || form.username;
-      form.email = newUser.email || form.email;
-      form.phone = newUser.phone || form.phone;
+      form.username = newUser.username || newUser.name || '';
+      form.email = newUser.email || '';
+      form.phone = newUser.phone || '';
     }
   },
-  { deep: true }
+  { deep: true, immediate: true }
 );
 
 function handleSubmit() {

@@ -6,15 +6,6 @@
   >
     <template #actions>
       <div class="flex items-center gap-2">
-        <router-link
-          to="/"
-          target="_blank"
-          class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-neutral-300 bg-white hover:border-[#212121] text-[#212121] text-[11px] font-bold tracking-[0.12em] uppercase transition-colors"
-        >
-          <span>Preview Home</span>
-          <ExternalLink class="w-3.5 h-3.5" />
-        </router-link>
-
         <button
           type="button"
           @click="openCreateModal"

@@ -226,7 +226,7 @@
                 Terapkan
               </button>
             </form>
-            <div class="flex flex-wrap items-center gap-1.5">
+            <div v-if="availableVouchers.length > 0" class="flex flex-wrap items-center gap-1.5">
               <span class="text-[10px] text-neutral-400">Tersedia:</span>
               <button
                 v-for="v in availableVouchers"
@@ -293,9 +293,14 @@
 <script setup>
 import { ref, reactive, computed } from 'vue';
 import { useRouter } from 'vue-router';
-import { ArrowLeft } from 'lucide-vue-next';
+import { ArrowLeft } from '../icons';
 import { useCartStore } from '../stores/cart';
 import { VA_BANKS, createPendingOrder } from '../data/orders';
+import {
+  calculateVoucherDiscount,
+  loadActiveVouchers,
+  validateVoucherCode,
+} from '../data/vouchers';
 import { formatRupiah } from '../utils/formatters';
 import QrisPaymentModal from '../components/payment/QrisPaymentModal.vue';
 
@@ -376,35 +381,23 @@ const selectedPaymentType = ref('qris');
 const selectedBankCode = ref('bca');
 const activeQrisOrder = ref(null);
 
-// 4. Vouchers
-const availableVouchers = [
-  { code: 'STEPORA10', discount_type: 'percentage', discount_value: 10, max_discount: 250000, min_purchase: 0 },
-  { code: 'WELCOME50', discount_type: 'fixed', discount_value: 50000, max_discount: null, min_purchase: 1000000 },
-  { code: 'SNEAKER150', discount_type: 'fixed', discount_value: 150000, max_discount: null, min_purchase: 2000000 },
-];
+// 4. Vouchers (synced live with Admin Vouchers in localStorage)
+const availableVouchers = ref(loadActiveVouchers());
 const voucherInput = ref('');
 const appliedVoucher = ref(null);
 const voucherMessage = ref('');
 
 function applyVoucherCode() {
-  const code = voucherInput.value.trim().toUpperCase();
-  if (!code) {
-    return;
-  }
-  const found = availableVouchers.find((v) => v.code === code);
-  if (!found) {
+  availableVouchers.value = loadActiveVouchers();
+  const result = validateVoucherCode(voucherInput.value, subtotal.value, formatRupiah);
+  if (!result.valid) {
     appliedVoucher.value = null;
-    voucherMessage.value = 'Kode voucher tidak ditemukan atau sudah tidak aktif.';
+    voucherMessage.value = result.message;
     return;
   }
-  if (subtotal.value < found.min_purchase) {
-    appliedVoucher.value = null;
-    voucherMessage.value = `Minimal belanja untuk kode ${found.code} adalah ${formatRupiah(found.min_purchase)}.`;
-    return;
-  }
-  appliedVoucher.value = found;
-  voucherInput.value = found.code;
-  voucherMessage.value = `Voucher ${found.code} berhasil diterapkan!`;
+  appliedVoucher.value = result.voucher;
+  voucherInput.value = result.voucher.code;
+  voucherMessage.value = result.message;
 }
 
 function removeVoucher() {
@@ -413,17 +406,9 @@ function removeVoucher() {
   voucherMessage.value = '';
 }
 
-const discountAmount = computed(() => {
-  const voucher = appliedVoucher.value;
-  if (!voucher || subtotal.value < voucher.min_purchase) {
-    return 0;
-  }
-  if (voucher.discount_type === 'percentage') {
-    const raw = Math.round((subtotal.value * voucher.discount_value) / 100);
-    return voucher.max_discount ? Math.min(raw, voucher.max_discount) : raw;
-  }
-  return Math.min(subtotal.value, voucher.discount_value);
-});
+const discountAmount = computed(() =>
+  calculateVoucherDiscount(appliedVoucher.value, subtotal.value)
+);
 
 const grandTotal = computed(() => Math.max(0, subtotal.value + shippingCost.value - discountAmount.value));
 

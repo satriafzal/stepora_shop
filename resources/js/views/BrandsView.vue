@@ -4,7 +4,7 @@
     <section class="bg-white rounded-2xl border border-black/[0.04] p-6 sm:p-10 shadow-[0_2px_12px_rgba(0,0,0,0.02)]">
       <div class="max-w-2xl space-y-3">
         <nav class="flex items-center gap-2 text-[11px] font-semibold tracking-[0.14em] uppercase text-neutral-400">
-          <router-link to="/" class="hover:text-[#212121] transition-colors">Home</router-link>
+          <router-link to="/products" class="hover:text-[#212121] transition-colors">Catalog</router-link>
           <span>/</span>
           <span class="text-[#212121]">Brands</span>
         </nav>

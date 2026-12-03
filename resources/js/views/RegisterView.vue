@@ -219,18 +219,37 @@
               />
 
               <!-- Subtle 4-Segment Password Strength Meter -->
-              <div v-if="form.password.length > 0" class="pt-1 space-y-1">
+              <div v-if="form.password.length > 0" class="pt-1 space-y-2">
                 <div class="grid grid-cols-4 gap-1.5">
                   <div
                     v-for="bar in 4"
                     :key="bar"
-                    class="h-1 rounded-full transition-colors duration-300"
+                    class="h-1.5 rounded-full transition-colors duration-300"
                     :class="bar <= passwordStrength.score ? passwordStrength.color : 'bg-neutral-200'"
                   ></div>
                 </div>
-                <p class="text-[11px] text-neutral-500">
-                  Kekuatan password: <span class="font-semibold text-[#212121]">{{ passwordStrength.label }}</span>
-                </p>
+                <div class="flex items-center justify-between gap-2 text-[11px]">
+                  <span class="text-neutral-500">
+                    Kekuatan password:
+                    <span class="font-semibold" :class="passwordStrength.textColor">
+                      {{ passwordStrength.label }}
+                    </span>
+                  </span>
+                </div>
+                <div class="flex flex-wrap gap-1.5">
+                  <span
+                    v-for="rule in passwordRules"
+                    :key="rule.label"
+                    class="px-2 py-0.5 rounded-full text-[10px] font-semibold transition-colors"
+                    :class="
+                      rule.passed
+                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                        : 'bg-[#f5f4f0] text-neutral-400 border border-transparent'
+                    "
+                  >
+                    {{ rule.passed ? '✓' : '•' }} {{ rule.label }}
+                  </span>
+                </div>
               </div>
 
               <AnimatePresence>
@@ -337,32 +356,55 @@ const showPassword = ref(false);
 const showConfirmPassword = ref(false);
 const serverError = ref('');
 
+const passwordRules = computed(() => {
+  const val = form.password;
+  return [
+    { label: 'Min. 8 karakter', passed: val.length >= 8 },
+    { label: 'Huruf besar & kecil', passed: /[A-Z]/.test(val) && /[a-z]/.test(val) },
+    { label: 'Angka', passed: /\d/.test(val) },
+    { label: 'Simbol (!@#)', passed: /[^A-Za-z0-9]/.test(val) },
+  ];
+});
+
 const passwordStrength = computed(() => {
   const val = form.password;
-  let score = 0;
-  if (val.length >= 8) {
-    score += 1;
-  }
-  if (/[A-Z]/.test(val) && /[a-z]/.test(val)) {
-    score += 1;
-  }
-  if (/\d/.test(val)) {
-    score += 1;
-  }
-  if (/[^A-Za-z0-9]/.test(val)) {
-    score += 1;
+  if (!val) {
+    return { score: 0, label: '', color: 'bg-neutral-200', textColor: 'text-neutral-500' };
   }
 
+  if (val.length < 8) {
+    return {
+      score: 1,
+      label: val.length < 6 ? 'Terlalu pendek' : 'Lemah',
+      color: 'bg-red-400',
+      textColor: 'text-red-600',
+    };
+  }
+
+  let points = 1; // >= 8 chars
+  if (val.length >= 12) {
+    points += 1;
+  }
+  if (/[A-Za-z]/.test(val) && /\d/.test(val)) {
+    points += 1;
+  }
+  if (/[A-Z]/.test(val) && /[a-z]/.test(val)) {
+    points += 1;
+  }
+  if (/[^A-Za-z0-9]/.test(val)) {
+    points += 1;
+  }
+
+  const score = Math.min(4, points);
   const map = {
-    0: { label: 'Terlalu pendek', color: 'bg-red-400' },
-    1: { label: 'Lemah', color: 'bg-red-400' },
-    2: { label: 'Cukup', color: 'bg-amber-400' },
-    3: { label: 'Kuat', color: 'bg-emerald-500' },
-    4: { label: 'Sangat Kuat', color: 'bg-emerald-600' },
+    1: { label: 'Lemah', color: 'bg-red-400', textColor: 'text-red-600' },
+    2: { label: 'Cukup', color: 'bg-amber-400', textColor: 'text-amber-700' },
+    3: { label: 'Kuat', color: 'bg-emerald-500', textColor: 'text-emerald-700' },
+    4: { label: 'Sangat Kuat', color: 'bg-emerald-600', textColor: 'text-emerald-700' },
   };
 
   return {
-    score: Math.max(score, val.length > 0 ? 1 : 0),
+    score,
     ...(map[score] || map[1]),
   };
 });
@@ -390,9 +432,6 @@ function validate() {
     valid = false;
   } else if (form.username.length < 3) {
     errors.username = 'Username minimal 3 karakter.';
-    valid = false;
-  } else if (!/^[a-zA-Z0-9_.-]+$/.test(form.username)) {
-    errors.username = 'Username hanya boleh huruf, angka, titik, strip, atau underscore.';
     valid = false;
   }
 
@@ -447,8 +486,18 @@ async function handleRegister() {
         : fallbackTarget;
     router.push(redirectTarget);
   } catch (err) {
+    const fieldErrors = err.response?.data?.errors;
+    if (fieldErrors) {
+      if (fieldErrors.email?.[0]) errors.email = fieldErrors.email[0];
+      if (fieldErrors.username?.[0]) errors.username = fieldErrors.username[0];
+      if (fieldErrors.phone?.[0]) errors.phone = fieldErrors.phone[0];
+      if (fieldErrors.password?.[0]) errors.password = fieldErrors.password[0];
+    }
+    const firstFieldError = fieldErrors ? Object.values(fieldErrors).flat()[0] : null;
     serverError.value =
-      err.response?.data?.message || 'Gagal membuat akun. Silakan periksa kembali data kamu.';
+      firstFieldError ||
+      err.response?.data?.message ||
+      'Gagal membuat akun. Silakan periksa kembali data kamu.';
   }
 }
 </script>

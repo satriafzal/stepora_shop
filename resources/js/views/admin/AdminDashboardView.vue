@@ -8,9 +8,12 @@
       <!-- Section 1: 4 KPI Cards -->
       <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <!-- 1. Omzet Bulan Ini -->
-        <div class="bg-white rounded-2xl border border-neutral-200/80 p-5 shadow-xs space-y-3">
+        <router-link
+          to="/admin/reports"
+          class="bg-white rounded-2xl border border-neutral-200/80 hover:border-[#212121]/40 p-5 shadow-xs space-y-3 transition-colors group"
+        >
           <div class="flex items-center justify-between">
-            <span class="text-[11px] font-bold tracking-[0.14em] uppercase text-neutral-400">
+            <span class="text-[11px] font-bold tracking-[0.14em] uppercase text-neutral-400 group-hover:text-[#212121] transition-colors">
               Omzet Bulan Ini
             </span>
             <div class="w-9 h-9 rounded-xl bg-[#f5f4f0] flex items-center justify-center text-[#212121]">
@@ -31,12 +34,15 @@
               </span>
             </div>
           </div>
-        </div>
+        </router-link>
 
         <!-- 2. Total Pesanan -->
-        <div class="bg-white rounded-2xl border border-neutral-200/80 p-5 shadow-xs space-y-3">
+        <router-link
+          to="/admin/orders"
+          class="bg-white rounded-2xl border border-neutral-200/80 hover:border-[#212121]/40 p-5 shadow-xs space-y-3 transition-colors group"
+        >
           <div class="flex items-center justify-between">
-            <span class="text-[11px] font-bold tracking-[0.14em] uppercase text-neutral-400">
+            <span class="text-[11px] font-bold tracking-[0.14em] uppercase text-neutral-400 group-hover:text-[#212121] transition-colors">
               Total Pesanan
             </span>
             <div class="w-9 h-9 rounded-xl bg-[#f5f4f0] flex items-center justify-center text-[#212121]">
@@ -52,12 +58,15 @@
               <span>Selesai: <strong class="text-emerald-700">{{ completedOrdersCount }}</strong></span>
             </div>
           </div>
-        </div>
+        </router-link>
 
         <!-- 3. Perlu Diproses -->
-        <div class="bg-white rounded-2xl border border-neutral-200/80 p-5 shadow-xs space-y-3">
+        <router-link
+          to="/admin/orders?status=processing"
+          class="bg-white rounded-2xl border border-neutral-200/80 hover:border-amber-400 p-5 shadow-xs space-y-3 transition-colors group"
+        >
           <div class="flex items-center justify-between">
-            <span class="text-[11px] font-bold tracking-[0.14em] uppercase text-neutral-400">
+            <span class="text-[11px] font-bold tracking-[0.14em] uppercase text-neutral-400 group-hover:text-[#212121] transition-colors">
               Perlu Diproses
             </span>
             <div class="w-9 h-9 rounded-xl bg-amber-50 flex items-center justify-center text-amber-700">
@@ -77,12 +86,15 @@
               Menunggu bayar: <strong class="text-[#212121]">{{ pendingPaymentCount }}</strong> pesanan
             </p>
           </div>
-        </div>
+        </router-link>
 
         <!-- 4. Total Customer -->
-        <div class="bg-white rounded-2xl border border-neutral-200/80 p-5 shadow-xs space-y-3">
+        <router-link
+          to="/admin/users"
+          class="bg-white rounded-2xl border border-neutral-200/80 hover:border-[#212121]/40 p-5 shadow-xs space-y-3 transition-colors group"
+        >
           <div class="flex items-center justify-between">
-            <span class="text-[11px] font-bold tracking-[0.14em] uppercase text-neutral-400">
+            <span class="text-[11px] font-bold tracking-[0.14em] uppercase text-neutral-400 group-hover:text-[#212121] transition-colors">
               Total Customer
             </span>
             <div class="w-9 h-9 rounded-xl bg-[#f5f4f0] flex items-center justify-center text-[#212121]">
@@ -100,7 +112,7 @@
               </span>
             </div>
           </div>
-        </div>
+        </router-link>
       </section>
 
       <!-- Section 2: Sales Chart (8 Cols) + Low-Stock Alert (4 Cols) -->
@@ -222,9 +234,19 @@
               </div>
             </div>
 
-            <span class="px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 text-[10px] font-bold">
-              {{ lowStockAlerts.length }} Item
-            </span>
+            <div class="flex items-center gap-2 shrink-0">
+              <span class="px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 text-[10px] font-bold">
+                {{ lowStockAlerts.length }} Item
+              </span>
+              <router-link
+                to="/admin/products?stock=low"
+                class="inline-flex items-center gap-0.5 text-[11px] font-bold text-[#212121] hover:opacity-70 transition-opacity"
+                title="Kelola semua produk stok menipis"
+              >
+                <span>Kelola</span>
+                <ArrowUpRight class="w-3.5 h-3.5" />
+              </router-link>
+            </div>
           </div>
 
           <div v-if="lowStockAlerts.length === 0" class="flex-1 flex flex-col items-center justify-center py-10 text-center space-y-2">
@@ -238,19 +260,22 @@
               :key="item.key"
               class="py-3 flex items-center justify-between gap-3"
             >
-              <div class="flex items-center gap-3 min-w-0">
+              <router-link
+                :to="{ path: '/admin/products', query: { q: item.name } }"
+                class="flex items-center gap-3 min-w-0 group"
+              >
                 <img
                   :src="item.image"
                   :alt="item.name"
                   class="w-11 h-11 rounded-xl object-cover shrink-0 bg-[#f5f4f0]"
                 />
                 <div class="min-w-0">
-                  <p class="text-xs font-bold text-[#212121] truncate uppercase">{{ item.name }}</p>
+                  <p class="text-xs font-bold text-[#212121] group-hover:underline truncate uppercase">{{ item.name }}</p>
                   <p class="text-[11px] text-neutral-500 truncate">
                     {{ item.brand }} &bull; {{ item.color }} &bull; EU {{ item.size }}
                   </p>
                 </div>
-              </div>
+              </router-link>
 
               <div class="flex flex-col items-end gap-1.5 shrink-0">
                 <span
@@ -338,9 +363,18 @@
                 Transaksi terkini dari pelanggan storefront
               </p>
             </div>
-            <span class="px-2.5 py-1 rounded-full bg-[#f5f4f0] text-[#212121] text-[10px] font-bold">
-              {{ orders.length }} Transaksi
-            </span>
+            <div class="flex items-center gap-2.5 shrink-0">
+              <span class="px-2.5 py-1 rounded-full bg-[#f5f4f0] text-[#212121] text-[10px] font-bold">
+                {{ orders.length }} Transaksi
+              </span>
+              <router-link
+                to="/admin/orders"
+                class="inline-flex items-center gap-0.5 text-[11px] font-bold text-[#212121] hover:opacity-70 transition-opacity"
+              >
+                <span>Semua Pesanan</span>
+                <ArrowUpRight class="w-3.5 h-3.5" />
+              </router-link>
+            </div>
           </div>
 
           <div class="overflow-x-auto">
@@ -358,7 +392,12 @@
               <tbody class="divide-y divide-neutral-100">
                 <tr v-for="order in recentOrders" :key="order.order_code" class="hover:bg-[#f5f4f0]/60 transition-colors">
                   <td class="py-3.5 pr-4 font-mono font-bold text-[#212121] whitespace-nowrap">
-                    {{ order.order_code }}
+                    <router-link
+                      :to="{ path: '/admin/orders', query: { q: order.order_code } }"
+                      class="hover:underline"
+                    >
+                      {{ order.order_code }}
+                    </router-link>
                   </td>
                   <td class="py-3.5 pr-4">
                     <p class="font-semibold text-[#212121] whitespace-nowrap">
@@ -410,6 +449,7 @@
 import { ref, computed } from 'vue';
 import AdminLayout from '../../components/admin/AdminLayout.vue';
 import {
+  ArrowUpRight,
   Clock,
   Plus,
   ShoppingCart,
@@ -417,7 +457,7 @@ import {
   TriangleAlert,
   Users,
   Wallet,
-} from 'lucide-vue-next';
+} from '../../icons';
 import { CATALOG_SNEAKERS } from '../../data/sneakers';
 import { ORDER_STATUS_META, loadOrders } from '../../data/orders';
 import { formatRupiah } from '../../utils/formatters';
