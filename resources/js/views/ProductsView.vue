@@ -87,8 +87,8 @@
         </motion.button>
 
         <span class="text-xs font-medium text-neutral-500">
-          Showing <strong class="text-[#212121]">{{ filteredSneakers.length }}</strong>
-          {{ filteredSneakers.length === 1 ? 'pair' : 'pairs' }}
+          Showing <strong class="text-[#212121]">{{ totalResults }}</strong>
+          {{ totalResults === 1 ? 'pair' : 'pairs' }}
         </span>
       </div>
 
@@ -344,9 +344,33 @@
 
       <!-- Right Column: Sneakers Grid & Pagination -->
       <div class="flex-1 min-w-0">
+        <!-- Loading Skeleton Grid -->
+        <div
+          v-if="isLoading && paginatedSneakers.length === 0"
+          class="grid grid-cols-1 sm:grid-cols-2 gap-3.5"
+          :class="desktopSidebarOpen ? 'xl:grid-cols-3' : 'lg:grid-cols-3 xl:grid-cols-4'"
+        >
+          <div
+            v-for="n in 6"
+            :key="n"
+            class="bg-white rounded-2xl p-5 border border-black/[0.03] animate-pulse space-y-4"
+          >
+            <div class="flex justify-between">
+              <div class="h-5 w-20 bg-[#f5f4f0] rounded-full"></div>
+              <div class="h-5 w-5 bg-[#f5f4f0] rounded-full"></div>
+            </div>
+            <div class="h-56 bg-[#f5f4f0] rounded-xl"></div>
+            <div class="space-y-2">
+              <div class="h-3 w-16 bg-[#f5f4f0] rounded"></div>
+              <div class="h-4 w-3/4 bg-[#f5f4f0] rounded"></div>
+              <div class="h-4 w-28 bg-[#f5f4f0] rounded"></div>
+            </div>
+          </div>
+        </div>
+
         <!-- Empty State -->
         <div
-          v-if="paginatedSneakers.length === 0"
+          v-else-if="paginatedSneakers.length === 0"
           class="bg-white rounded-2xl border border-black/[0.04] py-20 px-6 text-center space-y-4"
         >
           <p class="font-serif text-3xl text-[#212121]">No Matching Sneakers Found</p>
@@ -731,7 +755,7 @@
               @click="mobileFilterOpen = false"
               class="py-3 rounded-full bg-[#212121] text-white text-xs font-bold tracking-[0.12em] uppercase cursor-pointer"
             >
-              Show ({{ filteredSneakers.length }})
+              Show ({{ totalResults }})
             </button>
           </div>
         </motion.div>
@@ -758,17 +782,17 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, watch } from 'vue';
+import { ref, reactive, computed, watch, onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { motion, AnimatePresence } from 'motion-v';
-import { SlidersHorizontal, ChevronDown, ChevronLeft, ChevronRight, Heart, X } from 'lucide-vue-next';
+import { SlidersHorizontal, ChevronDown, ChevronLeft, ChevronRight, Heart, X } from '../icons';
 import { useCartStore } from '../stores/cart';
 import { useWishlistStore } from '../stores/wishlist';
 import WordReveal from '../components/animations/WordReveal.vue';
+import api from '../services/api';
 import {
-  CATALOG_SNEAKERS,
-  FILTER_BRANDS,
-  FILTER_CATEGORIES,
+  FILTER_BRANDS as DEFAULT_BRANDS,
+  FILTER_CATEGORIES as DEFAULT_CATEGORIES,
   FILTER_COLORS,
   FILTER_EU_SIZES,
 } from '../data/sneakers';
@@ -784,6 +808,15 @@ const ITEMS_PER_PAGE = 9;
 const catalogTopRef = ref(null);
 const desktopSidebarOpen = ref(true);
 const mobileFilterOpen = ref(false);
+
+// Dynamic API Data
+const FILTER_BRANDS = ref([...DEFAULT_BRANDS]);
+const FILTER_CATEGORIES = ref([...DEFAULT_CATEGORIES]);
+const brandCountsMap = ref({});
+const paginatedSneakers = ref([]);
+const totalResults = ref(0);
+const totalPages = ref(1);
+const isLoading = ref(true);
 
 // Filter & Sort States
 const selectedGender = ref('all');
@@ -804,6 +837,7 @@ const selectedVariantIndex = reactive({});
 const wishlistedIds = computed(() => wishlistStore.ids);
 const toastText = ref('');
 let toastTimer = null;
+let fetchTimer = null;
 
 const genderOptions = [
   { label: 'All', value: 'all' },
@@ -818,6 +852,106 @@ const pricePresets = [
   { id: 'above_2200', label: 'Di atas Rp 2.200.000', min: 2200000, max: null },
 ];
 
+async function fetchFilterMeta() {
+  try {
+    const [brandsRes, catsRes] = await Promise.all([
+      api.get('/brands'),
+      api.get('/categories'),
+    ]);
+    const brandRows = brandsRes.data?.data || [];
+    if (brandRows.length > 0) {
+      FILTER_BRANDS.value = brandRows.map((b) => b.name);
+      const counts = {};
+      brandRows.forEach((b) => {
+        counts[b.name] = b.products_count ?? 0;
+      });
+      brandCountsMap.value = counts;
+    }
+    const catRows = catsRes.data?.data || [];
+    if (catRows.length > 0) {
+      FILTER_CATEGORIES.value = catRows.map((c) => c.name);
+    }
+  } catch {
+    // keep default filter lists on error
+  }
+}
+
+async function fetchProducts() {
+  isLoading.value = true;
+  try {
+    const params = {
+      page: currentPage.value,
+      limit: ITEMS_PER_PAGE,
+      sort: sortBy.value,
+    };
+
+    if (route.query.collection === 'wishlist') {
+      params.collection = 'wishlist';
+    } else if (onlyNewArrivals.value) {
+      params.collection = 'new';
+    }
+
+    if (selectedGender.value !== 'all') {
+      params.gender = selectedGender.value;
+    }
+    if (searchQuery.value.trim()) {
+      params.q = searchQuery.value.trim();
+    }
+    if (selectedBrands.value.length > 0) {
+      params.brand = selectedBrands.value.join(',');
+    }
+    if (selectedCategories.value.length > 0) {
+      params.category = selectedCategories.value.join(',');
+    }
+    if (selectedColors.value.length > 0) {
+      params.color = selectedColors.value.join(',');
+    }
+    if (selectedSizes.value.length > 0) {
+      params.size = selectedSizes.value.join(',');
+    }
+    if (typeof minPrice.value === 'number' && !Number.isNaN(minPrice.value) && minPrice.value > 0) {
+      params.minPrice = minPrice.value;
+    }
+    if (typeof maxPrice.value === 'number' && !Number.isNaN(maxPrice.value) && maxPrice.value > 0) {
+      params.maxPrice = maxPrice.value;
+    }
+
+    const response = await api.get('/products', { params });
+    const rows = response.data?.data || [];
+    const meta = response.data?.meta || {};
+
+    paginatedSneakers.value = rows;
+    totalResults.value = meta.total ?? rows.length;
+    totalPages.value = meta.last_page ?? 1;
+
+    // Align displayed colorway swatch when a color filter is active
+    if (selectedColors.value.length > 0) {
+      const targetColor = selectedColors.value[selectedColors.value.length - 1];
+      rows.forEach((product) => {
+        const matchIdx = product.variants.findIndex((v) => v.colorGroup === targetColor);
+        if (matchIdx !== -1) {
+          selectedVariantIndex[product.id] = matchIdx;
+        }
+      });
+    }
+  } catch {
+    paginatedSneakers.value = [];
+    totalResults.value = 0;
+    totalPages.value = 1;
+  } finally {
+    isLoading.value = false;
+  }
+}
+
+function scheduleFetch(delay = 180) {
+  if (fetchTimer) {
+    clearTimeout(fetchTimer);
+  }
+  fetchTimer = setTimeout(() => {
+    fetchProducts();
+  }, delay);
+}
+
 // Sync URL query parameters (from Navbar, Brands page, Search, or Homepage links)
 watch(
   () => route.query,
@@ -828,7 +962,7 @@ watch(
       selectedGender.value = 'all';
     }
 
-    onlyNewArrivals.value = query.collection === 'new' || query.sort === 'newest';
+    onlyNewArrivals.value = query.collection === 'new';
 
     if (query.sort && ['newest', 'best_selling', 'price_asc', 'price_desc', 'rating_desc'].includes(query.sort)) {
       sortBy.value = query.sort;
@@ -836,28 +970,46 @@ watch(
 
     if (typeof query.q === 'string') {
       searchQuery.value = query.q;
+    } else if (!query.q) {
+      searchQuery.value = '';
     }
 
     if (typeof query.brand === 'string') {
-      const matchedBrand = FILTER_BRANDS.find(
+      const matchedBrand = FILTER_BRANDS.value.find(
         (b) => b.toLowerCase() === query.brand.toLowerCase()
       );
-      if (matchedBrand) {
-        selectedBrands.value = [matchedBrand];
-      }
+      selectedBrands.value = [matchedBrand || query.brand];
     }
 
     if (typeof query.category === 'string') {
-      const matchedCat = FILTER_CATEGORIES.find(
+      const matchedCat = FILTER_CATEGORIES.value.find(
         (c) => c.toLowerCase() === query.category.toLowerCase()
       );
-      if (matchedCat) {
-        selectedCategories.value = [matchedCat];
-      }
+      selectedCategories.value = [matchedCat || query.category];
     }
+
+    currentPage.value = 1;
+    scheduleFetch(0);
   },
   { immediate: true }
 );
+
+watch(
+  [selectedGender, onlyNewArrivals, searchQuery, selectedBrands, selectedCategories, selectedColors, selectedSizes, minPrice, maxPrice, sortBy],
+  () => {
+    currentPage.value = 1;
+    scheduleFetch(180);
+  },
+  { deep: true }
+);
+
+watch(currentPage, () => {
+  scheduleFetch(0);
+});
+
+onMounted(() => {
+  fetchFilterMeta();
+});
 
 const pageHeading = computed(() => {
   if (route.query.collection === 'wishlist') {
@@ -912,7 +1064,7 @@ function toggleColorFilter(colorName) {
   toggleArrayItem(selectedColors.value, colorName);
 
   if (selectedColors.value.includes(colorName)) {
-    CATALOG_SNEAKERS.forEach((product) => {
+    paginatedSneakers.value.forEach((product) => {
       const matchIdx = product.variants.findIndex((v) => v.colorGroup === colorName);
       if (matchIdx !== -1) {
         selectedVariantIndex[product.id] = matchIdx;
@@ -928,103 +1080,8 @@ function applyPricePreset(preset) {
 }
 
 function countByBrand(brand) {
-  return CATALOG_SNEAKERS.filter((s) => s.brand === brand).length;
+  return brandCountsMap.value[brand] ?? 0;
 }
-
-const filteredSneakers = computed(() => {
-  let list = CATALOG_SNEAKERS.filter((item) => {
-    if (route.query.collection === 'wishlist' && !wishlistedIds.value.includes(item.id)) {
-      return false;
-    }
-
-    if (onlyNewArrivals.value && !item.isNew) {
-      return false;
-    }
-
-    if (selectedGender.value === 'men' && item.gender !== 'men') {
-      return false;
-    }
-    if (selectedGender.value === 'women' && item.gender !== 'women') {
-      return false;
-    }
-
-    if (searchQuery.value) {
-      const q = searchQuery.value.toLowerCase();
-      const matchName = item.name.toLowerCase().includes(q);
-      const matchBrand = item.brand.toLowerCase().includes(q);
-      const matchCat = item.category.toLowerCase().includes(q);
-      if (!matchName && !matchBrand && !matchCat) {
-        return false;
-      }
-    }
-
-    if (selectedBrands.value.length > 0 && !selectedBrands.value.includes(item.brand)) {
-      return false;
-    }
-
-    if (selectedCategories.value.length > 0 && !selectedCategories.value.includes(item.category)) {
-      return false;
-    }
-
-    if (selectedColors.value.length > 0) {
-      const hasColor = item.variants.some((v) => selectedColors.value.includes(v.colorGroup));
-      if (!hasColor) {
-        return false;
-      }
-    }
-
-    if (selectedSizes.value.length > 0) {
-      const hasAvailableSize = item.sizes.some(
-        (s) => selectedSizes.value.includes(s.eu) && s.stock > 0
-      );
-      if (!hasAvailableSize) {
-        return false;
-      }
-    }
-
-    if (typeof minPrice.value === 'number' && !Number.isNaN(minPrice.value) && item.price < minPrice.value) {
-      return false;
-    }
-    if (typeof maxPrice.value === 'number' && !Number.isNaN(maxPrice.value) && maxPrice.value > 0 && item.price > maxPrice.value) {
-      return false;
-    }
-
-    return true;
-  });
-
-  list = [...list].sort((a, b) => {
-    if (sortBy.value === 'price_asc') {
-      return a.price - b.price;
-    }
-    if (sortBy.value === 'price_desc') {
-      return b.price - a.price;
-    }
-    if (sortBy.value === 'best_selling') {
-      return b.soldCount - a.soldCount;
-    }
-    if (sortBy.value === 'rating_desc') {
-      return b.rating - a.rating;
-    }
-    return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
-  });
-
-  return list;
-});
-
-watch(
-  [selectedGender, onlyNewArrivals, searchQuery, selectedBrands, selectedCategories, selectedColors, selectedSizes, minPrice, maxPrice, sortBy],
-  () => {
-    currentPage.value = 1;
-  },
-  { deep: true }
-);
-
-const totalPages = computed(() => Math.max(1, Math.ceil(filteredSneakers.value.length / ITEMS_PER_PAGE)));
-
-const paginatedSneakers = computed(() => {
-  const start = (currentPage.value - 1) * ITEMS_PER_PAGE;
-  return filteredSneakers.value.slice(start, start + ITEMS_PER_PAGE);
-});
 
 const activeFilterCount = computed(() => {
   let count =
@@ -1123,6 +1180,7 @@ function resetAllFilters() {
   activePricePreset.value = 'all';
   selectedGender.value = 'all';
   onlyNewArrivals.value = false;
+  currentPage.value = 1;
   router.replace({ path: '/products' });
 }
 
@@ -1134,30 +1192,55 @@ function activeVariant(product) {
   return product.variants[currentVariantIdx(product)] || product.variants[0];
 }
 
-function toggleWishlist(product) {
-  const added = wishlistStore.toggle(product.id);
-  showToast(
-    added ? `Saved ${product.name} to favorites` : `Removed ${product.name} from favorites`
-  );
+async function toggleWishlist(product) {
+  try {
+    const added = await wishlistStore.toggle(product.id);
+    showToast(
+      added ? `Saved ${product.name} to favorites` : `Removed ${product.name} from favorites`
+    );
+    if (route.query.collection === 'wishlist' && !added) {
+      fetchProducts();
+    }
+  } catch {
+    showToast('Gagal memperbarui daftar favorit.');
+  }
 }
 
-function quickAddToCart(product, sizeObj) {
+async function quickAddToCart(product, sizeObj) {
   if (sizeObj.stock <= 0) {
     return;
   }
   const variant = activeVariant(product);
-  cartStore.addItem(
+  const matchedSku = (product.skuMatrix || []).find(
+    (row) =>
+      row.color === variant.color &&
+      Number(row.size) === Number(sizeObj.eu) &&
+      row.stock > 0
+  ) || (product.skuMatrix || []).find(
+    (row) => Number(row.size) === Number(sizeObj.eu) && row.stock > 0
+  );
+
+  const result = await cartStore.addItem(
     {
       id: product.id,
+      slug: product.slug,
       name: product.name,
       brand: product.brand,
       price: product.price,
       image: variant.image,
+      raw_color: variant.color,
     },
     sizeObj.eu,
-    variant.color
+    variant.color,
+    1,
+    matchedSku?.id || null
   );
-  showToast(`Added ${product.name} (${variant.color}, EU ${sizeObj.eu})`);
+
+  if (result.ok) {
+    showToast(`Added ${product.name} (${variant.color}, EU ${sizeObj.eu})`);
+  } else {
+    showToast(result.message || 'Stok tidak mencukupi.');
+  }
 }
 
 function showToast(msg) {

@@ -212,16 +212,17 @@
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import { motion, AnimatePresence } from 'motion-v';
-import { ChevronLeft, ChevronRight } from 'lucide-vue-next';
+import { ChevronLeft, ChevronRight } from '../../icons';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { HERO_BANNERS_STORAGE_KEY, loadActiveHeroBanners } from '../../data/banners';
+import api from '../../services/api';
+import { DEFAULT_HERO_BANNERS } from '../../data/banners';
 
 gsap.registerPlugin(ScrollTrigger);
 
 const SLIDE_DURATION_MS = 2000;
 
-const heroSlides = ref(loadActiveHeroBanners());
+const heroSlides = ref(DEFAULT_HERO_BANNERS.map((b) => ({ ...b })));
 
 const activeSlideIndex = ref(0);
 const heroRef = ref(null);
@@ -272,20 +273,25 @@ function goToSlide(index) {
   startAutoSlide();
 }
 
-function syncHeroBannersFromStorage(event) {
-  if (event && event.key && event.key !== HERO_BANNERS_STORAGE_KEY) {
-    return;
+async function fetchBannersFromApi() {
+  try {
+    const response = await api.get('/banners');
+    const list = response.data?.data;
+    if (Array.isArray(list) && list.length > 0) {
+      heroSlides.value = list;
+      if (activeSlideIndex.value >= heroSlides.value.length) {
+        activeSlideIndex.value = 0;
+      }
+      startAutoSlide();
+    }
+  } catch {
+    // keep default banners if API fails
   }
-  heroSlides.value = loadActiveHeroBanners();
-  if (activeSlideIndex.value >= heroSlides.value.length) {
-    activeSlideIndex.value = 0;
-  }
-  startAutoSlide();
 }
 
 onMounted(() => {
   startAutoSlide();
-  window.addEventListener('storage', syncHeroBannersFromStorage);
+  fetchBannersFromApi();
 
   gsapCtx = gsap.context(() => {
     const targets = [leftParallaxRef.value, rightParallaxRef.value].filter(Boolean);
@@ -308,7 +314,6 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   stopAutoSlide();
-  window.removeEventListener('storage', syncHeroBannersFromStorage);
   if (gsapCtx) {
     gsapCtx.revert();
   }

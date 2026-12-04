@@ -17,13 +17,33 @@ import Navbar from './components/Navbar.vue';
 import Footer from './components/Footer.vue';
 import { useSmoothScroll } from './composables/useSmoothScroll';
 import { useAuthStore } from './stores/auth';
+import { useWishlistStore } from './stores/wishlist';
+import { useCartStore } from './stores/cart';
 
 gsap.registerPlugin(ScrollTrigger);
 
 const currentRoute = useRoute();
 const router = useRouter();
 const authStore = useAuthStore();
+const wishlistStore = useWishlistStore();
+const cartStore = useCartStore();
 const { scrollToTop } = useSmoothScroll();
+
+async function syncCustomerStores() {
+  if (authStore.isAuthenticated && !authStore.isAdmin) {
+    await Promise.all([wishlistStore.fetchWishlist(), cartStore.fetchCart()]);
+  } else {
+    wishlistStore.clear();
+    cartStore.resetLocal();
+  }
+}
+
+watch(
+  () => [authStore.isAuthenticated, authStore.user?.role],
+  () => {
+    syncCustomerStores();
+  }
+);
 
 onMounted(async () => {
   if (!authStore.isAuthenticated) {
@@ -32,11 +52,15 @@ onMounted(async () => {
 
   const verifiedUser = await authStore.fetchUser();
   if (!verifiedUser) {
+    wishlistStore.clear();
+    cartStore.resetLocal();
     if (currentRoute.meta.requiresAuth) {
       router.replace({ path: '/login', query: { redirect: currentRoute.fullPath } });
     }
     return;
   }
+
+  await syncCustomerStores();
 
   const allowedRoles = currentRoute.meta.allowedRoles;
   if (Array.isArray(allowedRoles) && !allowedRoles.includes(verifiedUser.role)) {

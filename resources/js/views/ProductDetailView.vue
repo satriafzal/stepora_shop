@@ -1,5 +1,37 @@
 <template>
   <div class="max-w-6xl mx-auto px-4 sm:px-6 pt-6 sm:pt-10 pb-28 md:pb-10 space-y-8">
+    <!-- Loading Skeleton -->
+    <div v-if="isLoading && !sneaker" class="bg-white rounded-2xl border border-neutral-200/80 p-6 sm:p-8 shadow-sm animate-pulse">
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-8">
+        <div class="md:col-span-6 space-y-3">
+          <div class="h-80 sm:h-[400px] rounded-2xl bg-[#f5f4f0]"></div>
+          <div class="grid grid-cols-4 gap-2.5">
+            <div v-for="n in 4" :key="n" class="h-20 sm:h-24 rounded-xl bg-[#f5f4f0]"></div>
+          </div>
+        </div>
+        <div class="md:col-span-6 space-y-4">
+          <div class="h-4 w-32 bg-[#f5f4f0] rounded"></div>
+          <div class="h-8 w-3/4 bg-[#f5f4f0] rounded"></div>
+          <div class="h-6 w-40 bg-[#f5f4f0] rounded"></div>
+          <div class="h-28 w-full bg-[#f5f4f0] rounded-xl mt-6"></div>
+          <div class="h-12 w-full bg-[#f5f4f0] rounded-full"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Not Found State -->
+    <div v-else-if="notFound || !sneaker" class="bg-white rounded-2xl border border-neutral-200/80 py-16 px-6 text-center space-y-4 shadow-sm">
+      <h1 class="text-xl font-bold uppercase text-[#212121]">Produk Tidak Ditemukan</h1>
+      <p class="text-xs text-neutral-500">Sneakers yang kamu cari tidak tersedia atau sudah diarsipkan.</p>
+      <router-link
+        to="/products"
+        class="inline-block px-6 py-2.5 rounded-full bg-[#212121] text-white text-xs font-bold uppercase tracking-widest hover:bg-neutral-800 transition-colors"
+      >
+        Kembali ke Katalog
+      </router-link>
+    </div>
+
+    <template v-else>
     <!-- Top Breadcrumb -->
     <div class="flex items-center justify-between text-xs text-neutral-500">
       <div class="flex items-center gap-2">
@@ -182,7 +214,7 @@
 
             <div class="grid grid-cols-5 gap-2">
               <button
-                v-for="sizeItem in sneaker.sizes"
+                v-for="sizeItem in availableSizes"
                 :key="sizeItem.eu"
                 type="button"
                 :disabled="sizeItem.stock === 0"
@@ -292,7 +324,7 @@
         </div>
       </div>
 
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div v-if="sneaker.reviews?.length" class="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div
           v-for="review in sneaker.reviews"
           :key="review.id"
@@ -323,6 +355,9 @@
           </div>
         </div>
       </div>
+      <p v-else class="text-xs text-neutral-500 py-4 text-center bg-[#f5f4f0] rounded-xl">
+        Belum ada ulasan terverifikasi untuk produk ini. Jadilah yang pertama mengulas setelah pesanan selesai!
+      </p>
     </section>
 
     <!-- Related Sneakers (Compact 4-Column Cards matching Home/Catalog) -->
@@ -471,6 +506,7 @@
         View Bag
       </router-link>
     </div>
+    </template>
   </div>
 </template>
 
@@ -480,14 +516,18 @@ import { useRoute } from 'vue-router';
 import { ArrowLeft, ChevronLeft, ChevronRight, Heart, ShoppingBag, X } from '../icons';
 import { useCartStore } from '../stores/cart';
 import { useWishlistStore } from '../stores/wishlist';
-import { CATALOG_SNEAKERS, SIZE_CHART_DATA, getSneakerBySlug } from '../data/sneakers';
+import { SIZE_CHART_DATA } from '../data/sneakers';
+import api from '../services/api';
 import { formatRupiah } from '../utils/formatters';
 
 const route = useRoute();
 const cartStore = useCartStore();
 const wishlistStore = useWishlistStore();
 
-const sneaker = computed(() => getSneakerBySlug(route.params.slug));
+const sneaker = ref(null);
+const relatedSneakers = ref([]);
+const isLoading = ref(true);
+const notFound = ref(false);
 
 const selectedTypeIdx = ref(0);
 const selectedColorIdx = ref(0);
@@ -500,38 +540,112 @@ const sizeChartOpen = ref(false);
 const toastText = ref('');
 let toastTimer = null;
 
-watch(
-  () => sneaker.value,
-  (prod) => {
+async function fetchProductDetail(slug) {
+  if (!slug) return;
+  isLoading.value = true;
+  notFound.value = false;
+  try {
+    const response = await api.get(`/products/${slug}`);
+    sneaker.value = response.data?.product || null;
+    relatedSneakers.value = response.data?.related || [];
     selectedTypeIdx.value = 0;
     selectedColorIdx.value = 0;
     activePhotoIdx.value = 0;
     quantity.value = 1;
-    const firstAvailable = prod.sizes.find((s) => s.stock > 0);
-    selectedSizeEu.value = firstAvailable ? firstAvailable.eu : null;
+    syncDefaultAvailableSize();
+  } catch (err) {
+    sneaker.value = null;
+    relatedSneakers.value = [];
+    if (err.response?.status === 404) {
+      notFound.value = true;
+    }
+  } finally {
+    isLoading.value = false;
+  }
+}
+
+watch(
+  () => route.params.slug,
+  (slug) => {
+    fetchProductDetail(slug);
   },
   { immediate: true }
 );
 
 const selectedTypeVariant = computed(
-  () => sneaker.value.typeVariants[selectedTypeIdx.value] || sneaker.value.typeVariants[0]
+  () =>
+    sneaker.value?.typeVariants?.[selectedTypeIdx.value] ||
+    sneaker.value?.typeVariants?.[0] || { id: 'std', label: 'Standard Fit', priceAdjustment: 0 }
 );
 
 const activeVariant = computed(
-  () => sneaker.value.variants[selectedColorIdx.value] || sneaker.value.variants[0]
+  () =>
+    sneaker.value?.variants?.[selectedColorIdx.value] ||
+    sneaker.value?.variants?.[0] || { color: 'Default', hex: '#EAE5DC', image: '', gallery: [] }
 );
 
-const currentGallery = computed(() => activeVariant.value.gallery || [activeVariant.value.image]);
+const currentGallery = computed(() =>
+  activeVariant.value.gallery?.length ? activeVariant.value.gallery : [activeVariant.value.image].filter(Boolean)
+);
+
+const availableSizes = computed(() => {
+  if (!sneaker.value) return [];
+  const matrix = sneaker.value.skuMatrix || [];
+  if (!matrix.length) {
+    return sneaker.value.sizes || [];
+  }
+
+  const matched = matrix.filter(
+    (row) =>
+      row.type_variant === selectedTypeVariant.value.label &&
+      row.color === activeVariant.value.color
+  );
+
+  if (!matched.length) {
+    return sneaker.value.sizes || [];
+  }
+
+  return [...matched]
+    .sort((a, b) => Number(a.size) - Number(b.size))
+    .map((row) => ({
+      eu: row.size,
+      stock: row.stock,
+      variantId: row.id,
+      sku: row.sku,
+      priceAdjustment: row.price_adjustment,
+    }));
+});
+
+function syncDefaultAvailableSize() {
+  const sizes = availableSizes.value;
+  const currentStillValid = sizes.find((s) => s.eu === selectedSizeEu.value && s.stock > 0);
+  if (currentStillValid) {
+    if (quantity.value > currentStillValid.stock) {
+      quantity.value = currentStillValid.stock;
+    }
+    return;
+  }
+  const firstAvailable = sizes.find((s) => s.stock > 0);
+  selectedSizeEu.value = firstAvailable ? firstAvailable.eu : null;
+  quantity.value = 1;
+}
+
+watch([selectedTypeIdx, selectedColorIdx], () => {
+  syncDefaultAvailableSize();
+});
 
 const selectedSizeObj = computed(() =>
-  sneaker.value.sizes.find((s) => s.eu === selectedSizeEu.value)
+  availableSizes.value.find((s) => s.eu === selectedSizeEu.value)
 );
 
-const finalUnitPrice = computed(
-  () => sneaker.value.price + (selectedTypeVariant.value?.priceAdjustment || 0)
-);
+const finalUnitPrice = computed(() => {
+  if (!sneaker.value) return 0;
+  const adj =
+    selectedSizeObj.value?.priceAdjustment ?? selectedTypeVariant.value?.priceAdjustment ?? 0;
+  return sneaker.value.price + adj;
+});
 
-const isWishlisted = computed(() => wishlistStore.has(sneaker.value.id));
+const isWishlisted = computed(() => (sneaker.value ? wishlistStore.has(sneaker.value.id) : false));
 
 const infoTabs = [
   { id: 'description', title: 'Deskripsi' },
@@ -540,6 +654,7 @@ const infoTabs = [
 ];
 
 const activeTabContent = computed(() => {
+  if (!sneaker.value) return '';
   if (activeInfoTab.value === 'materials') {
     return sneaker.value.materialInfo;
   }
@@ -548,10 +663,6 @@ const activeTabContent = computed(() => {
   }
   return sneaker.value.description;
 });
-
-const relatedSneakers = computed(() =>
-  CATALOG_SNEAKERS.filter((item) => item.id !== sneaker.value.id).slice(0, 4)
-);
 
 function selectColorVariant(idx) {
   selectedColorIdx.value = idx;
@@ -569,41 +680,54 @@ function selectSize(sizeItem) {
 }
 
 function nextPhoto() {
+  if (!currentGallery.value.length) return;
   activePhotoIdx.value = (activePhotoIdx.value + 1) % currentGallery.value.length;
 }
 
 function prevPhoto() {
+  if (!currentGallery.value.length) return;
   activePhotoIdx.value =
     (activePhotoIdx.value - 1 + currentGallery.value.length) % currentGallery.value.length;
 }
 
-function handleAddToCart() {
-  if (!selectedSizeObj.value || selectedSizeObj.value.stock === 0) {
+async function handleAddToCart() {
+  if (!sneaker.value || !selectedSizeObj.value || selectedSizeObj.value.stock === 0) {
     return;
   }
 
   const variantLabel = `${activeVariant.value.color} (${selectedTypeVariant.value.label})`;
-  for (let i = 0; i < quantity.value; i += 1) {
-    cartStore.addItem(
-      {
-        id: sneaker.value.id,
-        slug: sneaker.value.slug,
-        name: sneaker.value.name,
-        brand: sneaker.value.brand,
-        price: finalUnitPrice.value,
-        image: activeVariant.value.image,
-      },
-      selectedSizeEu.value,
-      variantLabel
-    );
-  }
+  const result = await cartStore.addItem(
+    {
+      id: sneaker.value.id,
+      slug: sneaker.value.slug,
+      name: sneaker.value.name,
+      brand: sneaker.value.brand,
+      price: finalUnitPrice.value,
+      image: activeVariant.value.image,
+      raw_color: activeVariant.value.color,
+      type_variant: selectedTypeVariant.value.label,
+    },
+    selectedSizeEu.value,
+    variantLabel,
+    quantity.value,
+    selectedSizeObj.value.variantId || null
+  );
 
-  showToast(`Added ${quantity.value}x ${sneaker.value.name} (EU ${selectedSizeEu.value})`);
+  if (result.ok) {
+    showToast(`Added ${quantity.value}x ${sneaker.value.name} (EU ${selectedSizeEu.value})`);
+  } else {
+    showToast(result.message || 'Gagal menambahkan ke keranjang.');
+  }
 }
 
-function toggleWishlist() {
-  const added = wishlistStore.toggle(sneaker.value.id);
-  showToast(added ? 'Saved to favorites' : 'Removed from favorites');
+async function toggleWishlist() {
+  if (!sneaker.value) return;
+  try {
+    const added = await wishlistStore.toggle(sneaker.value.id);
+    showToast(added ? 'Saved to favorites' : 'Removed from favorites');
+  } catch {
+    showToast('Gagal memperbarui wishlist.');
+  }
 }
 
 function showToast(msg) {

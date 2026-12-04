@@ -85,62 +85,76 @@
 </template>
 
 <script setup>
+import { ref, onMounted } from 'vue';
 import { motion } from 'motion-v';
 import WordReveal from '../components/animations/WordReveal.vue';
-import { CATALOG_SNEAKERS } from '../data/sneakers';
+import api from '../services/api';
 
-const brandShowcases = [
-  {
-    name: 'Stepora',
+const brandStyles = {
+  Stepora: {
     origin: 'In-House Lab',
     accentBg: '#5B7083',
     image: 'https://images.unsplash.com/photo-1595950653106-6c9ebd614d3a?auto=format&fit=crop&w=800&q=85',
-    description:
-      'Our signature label engineered with eucalyptus tree fiber knit, merino lining, and bio-based sugarcane midsoles for weightless everyday wear.',
   },
-  {
-    name: 'Nike',
+  Nike: {
     origin: 'Beaverton, OR',
     accentBg: '#595351',
     image: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=800&q=85',
-    description:
-      'Iconic court heritage and responsive Zoom Air road-running silhouettes built for explosive energy return and timeless street presence.',
   },
-  {
-    name: 'New Balance',
+  'New Balance': {
     origin: 'Boston, MA',
     accentBg: '#7C847C',
     image: 'https://images.unsplash.com/photo-1539185441755-769473a23570?auto=format&fit=crop&w=800&q=85',
-    description:
-      'Craftsmanship-driven suede and mesh runners blending archival 990 series stability with modern FuelCell underfoot cushioning.',
   },
-  {
-    name: 'Adidas',
+  Adidas: {
     origin: 'Herzogenaurach',
     accentBg: '#6A6F73',
     image: 'https://images.unsplash.com/photo-1606107557195-0e29a4b5b4aa?auto=format&fit=crop&w=800&q=85',
-    description:
-      'From Boost-powered performance knit trainers to 80s hardwood Forum classics crafted with unmistakable three-stripes heritage.',
   },
-  {
-    name: 'Asics',
+  Asics: {
     origin: 'Kobe, Japan',
     accentBg: '#7A6867',
     image: 'https://images.unsplash.com/photo-1584735175315-9d5df23860e6?auto=format&fit=crop&w=800&q=85',
-    description:
-      'Japanese biomechanics and GEL cushioning technology reimagined into breathable, ultra-stable Y2K lifestyle and marathon runners.',
   },
-  {
-    name: 'Converse',
+  Converse: {
     origin: 'Malden, MA',
     accentBg: '#8C6D6B',
     image: 'https://images.unsplash.com/photo-1607522370275-f14206abe5d3?auto=format&fit=crop&w=800&q=85',
-    description:
-      'Heavyweight organic canvas Chuck 70 high-tops withOrthoLite insoles and vintage varnished foxing tape that ages with character.',
   },
-];
+};
+
+const brandShowcases = ref([]);
+const brandCounts = ref({});
+
+onMounted(async () => {
+  try {
+    const response = await api.get('/brands');
+    const rows = response.data?.data || [];
+    brandShowcases.value = rows.map((b) => {
+      const style = brandStyles[b.name] || {
+        origin: b.origin || 'Official Partner',
+        accentBg: '#5B7083',
+        image:
+          b.logo_url ||
+          'https://images.unsplash.com/photo-1525966222134-fcfa99b8ae77?auto=format&fit=crop&w=800&q=85',
+      };
+      brandCounts.value[b.name] = b.products_count ?? 0;
+      return {
+        name: b.name,
+        origin: b.origin || style.origin,
+        accentBg: style.accentBg,
+        image: b.logo_url || style.image,
+        description:
+          b.description ||
+          'Koleksi sneakers terkurasi resmi dengan jaminan keaslian dan ketersediaan ukuran real-time.',
+      };
+    });
+  } catch {
+    brandShowcases.value = [];
+  }
+});
 
 function countForBrand(brandName) {
-  return CATALOG_SNEAKERS.filter((s) => s.brand === brandName).length;
+  return brandCounts.value[brandName] ?? 0;
 }
 </script>

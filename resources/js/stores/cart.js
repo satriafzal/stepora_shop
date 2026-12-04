@@ -1,28 +1,13 @@
 import { defineStore } from 'pinia';
+import api from '../services/api';
 
 const DEFAULT_FALLBACK_IMAGE =
     'https://images.unsplash.com/photo-1525966222134-fcfa99b8ae77?auto=format&fit=crop&w=700&q=80';
 
-function loadInitialCart() {
-    try {
-        const raw = JSON.parse(localStorage.getItem('stepora_cart') || '[]');
-        if (!Array.isArray(raw)) {
-            return [];
-        }
-        return raw.map((item) => ({
-            ...item,
-            selected: item.selected !== false,
-            maxStock: item.maxStock || 10,
-            image: item.image || DEFAULT_FALLBACK_IMAGE,
-        }));
-    } catch {
-        return [];
-    }
-}
-
 export const useCartStore = defineStore('cart', {
     state: () => ({
-        items: loadInitialCart(),
+        items: [],
+        loading: false,
     }),
     getters: {
         totalCount: (state) =>
@@ -41,80 +26,137 @@ export const useCartStore = defineStore('cart', {
             state.items.length > 0 && state.items.every((item) => item.selected !== false),
     },
     actions: {
-        addItem(product, size, color) {
-            const existing = this.items.find(
-                (i) => i.id === product.id && i.size === size && i.color === color
+        applyServerItems(serverItems) {
+            const previousSelection = new Map(
+                this.items.map((item) => [item.cart_item_id || `${item.id}-${item.size}-${item.color}`, item.selected !== false])
             );
-            const maxAllowed = product.maxStock || existing?.maxStock || 10;
 
-            if (existing) {
-                if (existing.quantity < maxAllowed) {
-                    existing.quantity += 1;
-                }
-                existing.selected = true;
-                if (product.image) {
-                    existing.image = product.image;
-                }
-            } else {
-                this.items.push({
-                    ...product,
-                    size: size || 42,
-                    color: color || 'Warm White',
-                    quantity: 1,
-                    selected: true,
-                    maxStock: maxAllowed,
-                    image: product.image || DEFAULT_FALLBACK_IMAGE,
-                });
+            this.items = (serverItems || []).map((item) => {
+                const key = item.cart_item_id || `${item.id}-${item.size}-${item.color}`;
+                return {
+                    ...item,
+                    selected: previousSelection.has(key) ? previousSelection.get(key) : true,
+                    maxStock: item.maxStock ?? 10,
+                    image: item.image || DEFAULT_FALLBACK_IMAGE,
+                };
+            });
+        },
+        async fetchCart() {
+            const token = localStorage.getItem('stepora_token');
+            if (!token || token === 'dev_preview_token') {
+                this.resetLocal();
+                return;
             }
-            this.persist();
+            this.loading = true;
+            try {
+                const response = await api.get('/cart');
+                this.applyServerItems(response.data?.items || []);
+            } catch {
+                // ignore transient fetch errors
+            } finally {
+                this.loading = false;
+            }
+        },
+        async addItem(product, size, color, quantity = 1, productVariantId = null) {
+            try {
+                const response = await api.post('/cart', {
+                    product_variant_id: productVariantId || product.product_variant_id || null,
+                    product_id: product.id,
+                    size: size ?? null,
+                    color: product.raw_color || color || null,
+                    type_variant: product.type_variant || null,
+                    quantity: quantity || 1,
+                });
+                this.applyServerItems(response.data?.items || []);
+                return { ok: true, message: response.data?.message || 'Ditambahkan ke keranjang.' };
+            } catch (err) {
+                const message =
+                    err.response?.data?.message || 'Gagal menambahkan produk ke keranjang.';
+                return { ok: false, message };
+            }
         },
         toggleSelect(index) {
             if (!this.items[index]) {
                 return;
             }
             this.items[index].selected = !this.items[index].selected;
-            this.persist();
         },
         toggleSelectAll(checked) {
             this.items.forEach((item) => {
                 item.selected = checked;
             });
-            this.persist();
         },
-        removeItem(index) {
-            this.items.splice(index, 1);
-            this.persist();
-        },
-        removeByKeys(keys) {
-            const keySet = new Set(keys);
-            this.items = this.items.filter(
-                (item) => !keySet.has(`${item.id}-${item.size}-${item.color}`)
-            );
-            this.persist();
-        },
-        removeSelected() {
-            this.items = this.items.filter((item) => item.selected === false);
-            this.persist();
-        },
-        updateQuantity(index, quantity) {
+        async removeItem(index) {
             const item = this.items[index];
             if (!item) {
                 return;
             }
-            const maxAllowed = item.maxStock || 10;
+            if (item.cart_item_id) {
+                const response = await api.delete(`/cart/${item.cart_item_id}`);
+                this.applyServerItems(response.data?.items || []);
+                return;
+            }
+            this.items.splice(index, 1);
+        },
+        async removeByKeys(keys) {
+            const keySet = new Set(keys);
+            const toDelete = this.items.filter((item) =>
+                keySet.has(`${item.id}-${item.size}-${item.color}`)
+            );
+            for (const item of toDelete) {
+                if (item.cart_item_id) {
+                    try {
+                        await api.delete(`/cart/${item.cart_item_id}`);
+                    } catch {
+                        // continue cleaning other items
+                    }
+                }
+            }
+            await this.fetchCart();
+        },
+        async removeSelected() {
+            const toDelete = this.items.filter((item) => item.selected !== false);
+            for (const item of toDelete) {
+                if (item.cart_item_id) {
+                    try {
+                        await api.delete(`/cart/${item.cart_item_id}`);
+                    } catch {
+                        // continue cleaning
+                    }
+                }
+            }
+            await this.fetchCart();
+        },
+        async updateQuantity(index, quantity) {
+            const item = this.items[index];
+            if (!item) {
+                return { ok: false, message: 'Item tidak ditemukan.' };
+            }
             if (quantity <= 0) {
-                this.removeItem(index);
-            } else {
-                item.quantity = Math.min(quantity, maxAllowed);
-                this.persist();
+                await this.removeItem(index);
+                return { ok: true };
+            }
+
+            try {
+                const response = await api.patch(`/cart/${item.cart_item_id}`, { quantity });
+                this.applyServerItems(response.data?.items || []);
+                return { ok: true };
+            } catch (err) {
+                const message =
+                    err.response?.data?.message || 'Jumlah melebihi stok yang tersedia.';
+                return { ok: false, message };
             }
         },
-        clearCart() {
+        async clearCart() {
+            try {
+                await api.delete('/cart');
+            } catch {
+                // ignore if already empty
+            }
             this.items = [];
-            this.persist();
         },
-        persist() {
-            localStorage.setItem('stepora_cart', JSON.stringify(this.items));
+        resetLocal() {
+            this.items = [];
         },
     },
 });

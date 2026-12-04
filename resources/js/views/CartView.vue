@@ -154,7 +154,7 @@
                   <button
                     type="button"
                     :disabled="item.quantity >= (item.maxStock || 10)"
-                    @click="cartStore.updateQuantity(index, item.quantity + 1)"
+                    @click="handleUpdateQty(index, item.quantity + 1)"
                     class="w-7 h-7 rounded-full flex items-center justify-center text-sm font-bold text-[#212121] disabled:opacity-30 hover:bg-white transition-colors cursor-pointer"
                     aria-label="Increase quantity"
                   >
@@ -253,13 +253,20 @@
         </div>
       </div>
     </div>
+    <!-- Toast Feedback -->
+    <div
+      v-if="toastText"
+      class="fixed bottom-6 right-6 z-50 bg-[#212121] text-white px-5 py-3 rounded-full shadow-lg text-xs font-medium"
+    >
+      {{ toastText }}
+    </div>
   </div>
 </template>
 
 <script setup>
-import { computed } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
-import { ArrowLeft, ShoppingBag, Trash2 } from 'lucide-vue-next';
+import { ArrowLeft, ShoppingBag, Trash2 } from '../icons';
 import { useCartStore } from '../stores/cart';
 import { formatRupiah } from '../utils/formatters';
 
@@ -267,6 +274,12 @@ const router = useRouter();
 const cartStore = useCartStore();
 
 const FREE_SHIPPING_THRESHOLD = 1500000;
+const toastText = ref('');
+let toastTimer = null;
+
+onMounted(() => {
+  cartStore.fetchCart();
+});
 
 const remainingForFreeShipping = computed(() =>
   Math.max(0, FREE_SHIPPING_THRESHOLD - cartStore.subtotal)
@@ -275,6 +288,17 @@ const remainingForFreeShipping = computed(() =>
 const freeShippingProgress = computed(() =>
   Math.min(100, Math.round((cartStore.subtotal / FREE_SHIPPING_THRESHOLD) * 100))
 );
+
+async function handleUpdateQty(index, nextQty) {
+  const result = await cartStore.updateQuantity(index, nextQty);
+  if (result && !result.ok && result.message) {
+    toastText.value = result.message;
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      toastText.value = '';
+    }, 3000);
+  }
+}
 
 function proceedToCheckout() {
   if (cartStore.selectedCount === 0) {
