@@ -30,7 +30,7 @@
               </span>
               <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold">
                 <TrendingUp class="w-3 h-3" />
-                +18.4%
+                Live
               </span>
             </div>
           </div>
@@ -103,12 +103,12 @@
           </div>
           <div>
             <p class="text-xl sm:text-2xl font-bold tracking-tight text-[#212121]">
-              1,248
+              {{ totalCustomersDisplay }}
             </p>
             <div class="flex items-center justify-between gap-2 mt-2">
-              <span class="text-[11px] text-neutral-500">Akun aktif terverifikasi</span>
+              <span class="text-[11px] text-neutral-500">Akun customer terdaftar</span>
               <span class="px-2 py-0.5 rounded-full bg-[#f5f4f0] text-[#212121] text-[10px] font-bold">
-                +24 minggu ini
+                +{{ newCustomersWeek }} minggu ini
               </span>
             </div>
           </div>
@@ -286,11 +286,12 @@
                 </span>
                 <button
                   type="button"
-                  @click="restockVariant(item.key)"
-                  class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#212121] text-white text-[10px] font-bold uppercase hover:bg-neutral-800 transition-colors cursor-pointer"
+                  :disabled="restockingId === item.id"
+                  @click="restockVariant(item)"
+                  class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#212121] text-white text-[10px] font-bold uppercase hover:bg-neutral-800 disabled:opacity-50 transition-colors cursor-pointer"
                 >
                   <Plus class="w-3 h-3" />
-                  <span>5 Stok</span>
+                  <span>{{ restockingId === item.id ? '...' : '5 Stok' }}</span>
                 </button>
               </div>
             </div>
@@ -365,7 +366,7 @@
             </div>
             <div class="flex items-center gap-2.5 shrink-0">
               <span class="px-2.5 py-1 rounded-full bg-[#f5f4f0] text-[#212121] text-[10px] font-bold">
-                {{ orders.length }} Transaksi
+                {{ totalOrdersDisplay }} Transaksi
               </span>
               <router-link
                 to="/admin/orders"
@@ -390,6 +391,11 @@
                 </tr>
               </thead>
               <tbody class="divide-y divide-neutral-100">
+                <tr v-if="!loading && recentOrders.length === 0">
+                  <td colspan="6" class="py-8 text-center text-xs text-neutral-400">
+                    Belum ada transaksi pesanan masuk.
+                  </td>
+                </tr>
                 <tr v-for="order in recentOrders" :key="order.order_code" class="hover:bg-[#f5f4f0]/60 transition-colors">
                   <td class="py-3.5 pr-4 font-mono font-bold text-[#212121] whitespace-nowrap">
                     <router-link
@@ -436,18 +442,14 @@
     </div>
 
     <!-- Restock Feedback Toast -->
-    <div
-      v-if="toastText"
-      class="fixed bottom-6 right-6 z-50 bg-[#212121] text-white px-5 py-3 rounded-full shadow-lg text-xs font-medium"
-    >
-      {{ toastText }}
-    </div>
+    <ToastNotification :message="toastText" />
   </AdminLayout>
 </template>
 
 <script setup>
-import { ref, computed } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import AdminLayout from '../../components/admin/AdminLayout.vue';
+import ToastNotification from '../../components/common/ToastNotification.vue';
 import {
   ArrowUpRight,
   Clock,
@@ -458,61 +460,51 @@ import {
   Users,
   Wallet,
 } from '../../icons';
-import { CATALOG_SNEAKERS } from '../../data/sneakers';
-import { ORDER_STATUS_META, loadOrders } from '../../data/orders';
+import { ORDER_STATUS_META } from '../../data/orders';
 import { formatRupiah } from '../../utils/formatters';
+import api from '../../services/api';
 
-const orders = ref(loadOrders());
+const loading = ref(true);
+const restockingId = ref(null);
 
-// Reactive stock inventory copy so quick restock works immediately in UI
-const stockInventory = ref(
-  CATALOG_SNEAKERS.flatMap((product) => {
-    const primaryVariant = product.variants[0] || {};
-    return product.sizes.map((sizeObj) => ({
-      key: `${product.id}-${sizeObj.eu}`,
-      name: product.name,
-      brand: product.brand,
-      color: primaryVariant.color || 'Default',
-      image: primaryVariant.image || '',
-      size: sizeObj.eu,
-      stock: sizeObj.stock,
-    }));
-  })
-);
+const kpis = ref({
+  monthly_revenue: 0,
+  today_revenue: 0,
+  total_orders: 0,
+  today_orders: 0,
+  completed_orders: 0,
+  processing_orders: 0,
+  pending_payment_orders: 0,
+  total_customers: 0,
+  new_customers_week: 0,
+});
+
+const chartDataMap = ref({
+  '7d': [],
+  '30d': [],
+  '12m': [],
+});
+
+const lowStockList = ref([]);
+const topProducts = ref([]);
+const recentOrders = ref([]);
 
 const toastText = ref('');
 let toastTimer = null;
 
 // KPI Metrics
-const validOrders = computed(() =>
-  orders.value.filter((o) => o.status !== 'cancelled')
-);
-
-const monthlyRevenue = computed(() => {
-  const baselineMonthly = 184500000;
-  const orderSum = validOrders.value.reduce((acc, o) => acc + (o.total_price || 0), 0);
-  return baselineMonthly + orderSum;
-});
-
-const todayRevenue = computed(() => {
-  const todayOrderSum = validOrders.value
-    .slice(0, 2)
-    .reduce((acc, o) => acc + (o.total_price || 0), 0);
-  return 6850000 + todayOrderSum;
-});
-
-const totalOrdersDisplay = computed(() => 142 + orders.value.length);
-const todayOrdersCount = computed(() => 8 + Math.min(orders.value.length, 4));
-const completedOrdersCount = computed(
-  () => 124 + orders.value.filter((o) => o.status === 'completed').length
-);
-const processingOrdersCount = computed(
-  () => orders.value.filter((o) => o.status === 'processing').length
-);
-const pendingPaymentCount = computed(
-  () => orders.value.filter((o) => o.status === 'pending_payment').length
-);
+const monthlyRevenue = computed(() => kpis.value.monthly_revenue || 0);
+const todayRevenue = computed(() => kpis.value.today_revenue || 0);
+const totalOrdersDisplay = computed(() => kpis.value.total_orders || 0);
+const todayOrdersCount = computed(() => kpis.value.today_orders || 0);
+const completedOrdersCount = computed(() => kpis.value.completed_orders || 0);
+const processingOrdersCount = computed(() => kpis.value.processing_orders || 0);
+const pendingPaymentCount = computed(() => kpis.value.pending_payment_orders || 0);
 const ordersNeedProcessCount = computed(() => processingOrdersCount.value);
+const totalCustomersDisplay = computed(() =>
+  Number(kpis.value.total_customers || 0).toLocaleString('id-ID')
+);
+const newCustomersWeek = computed(() => kpis.value.new_customers_week || 0);
 
 // Chart Data & Interactivity
 const chartRanges = [
@@ -521,47 +513,17 @@ const chartRanges = [
   { key: '12m', label: '12 Bulan' },
 ];
 
-const chartDataMap = {
-  '7d': [
-    { label: 'Sen', revenue: 12400000, orders: 9 },
-    { label: 'Sel', revenue: 15800000, orders: 11 },
-    { label: 'Rab', revenue: 11200000, orders: 8 },
-    { label: 'Kam', revenue: 19600000, orders: 14 },
-    { label: 'Jum', revenue: 24300000, orders: 17 },
-    { label: 'Sab', revenue: 29800000, orders: 21 },
-    { label: 'Min', revenue: 26500000, orders: 18 },
-  ],
-  '30d': [
-    { label: 'Mgg 1', revenue: 42800000, orders: 31 },
-    { label: 'Mgg 2', revenue: 48600000, orders: 36 },
-    { label: 'Mgg 3', revenue: 39200000, orders: 28 },
-    { label: 'Mgg 4', revenue: 58900000, orders: 43 },
-  ],
-  '12m': [
-    { label: 'Jan', revenue: 112000000, orders: 82 },
-    { label: 'Feb', revenue: 124000000, orders: 91 },
-    { label: 'Mar', revenue: 138000000, orders: 98 },
-    { label: 'Apr', revenue: 129000000, orders: 94 },
-    { label: 'Mei', revenue: 154000000, orders: 110 },
-    { label: 'Jun', revenue: 162000000, orders: 118 },
-    { label: 'Jul', revenue: 149000000, orders: 105 },
-    { label: 'Agu', revenue: 171000000, orders: 124 },
-    { label: 'Sep', revenue: 166000000, orders: 119 },
-    { label: 'Okt', revenue: 179000000, orders: 131 },
-    { label: 'Nov', revenue: 192000000, orders: 142 },
-    { label: 'Des', revenue: 210000000, orders: 154 },
-  ],
-};
-
 const activeRange = ref('7d');
-const selectedBarIndex = ref(5);
+const selectedBarIndex = ref(0);
 
-const activeSeries = computed(() => chartDataMap[activeRange.value] || chartDataMap['7d']);
+const activeSeries = computed(() => chartDataMap.value[activeRange.value] || []);
 const maxBarRevenue = computed(() =>
   Math.max(...activeSeries.value.map((p) => p.revenue), 1)
 );
 const activePoint = computed(
-  () => activeSeries.value[selectedBarIndex.value] || activeSeries.value[0]
+  () =>
+    activeSeries.value[selectedBarIndex.value] ||
+    activeSeries.value[0] || { label: '-', revenue: 0, orders: 0 }
 );
 const periodSummary = computed(() => {
   const total = activeSeries.value.reduce((acc, p) => acc + p.revenue, 0);
@@ -571,7 +533,7 @@ const periodSummary = computed(() => {
 
 function selectChartRange(rangeKey) {
   activeRange.value = rangeKey;
-  const series = chartDataMap[rangeKey] || [];
+  const series = chartDataMap.value[rangeKey] || [];
   selectedBarIndex.value = Math.max(series.length - 1, 0);
 }
 
@@ -584,41 +546,50 @@ function formatCompactRupiah(val) {
 
 // Low-Stock Alerts (stock <= 5)
 const lowStockAlerts = computed(() =>
-  stockInventory.value
+  lowStockList.value
     .filter((item) => item.stock <= 5)
     .sort((a, b) => a.stock - b.stock)
 );
 
-function restockVariant(key) {
-  const target = stockInventory.value.find((item) => item.key === key);
-  if (!target) {
-    return;
+async function fetchDashboard() {
+  loading.value = true;
+  try {
+    const { data } = await api.get('/admin/dashboard');
+    kpis.value = data.kpis || kpis.value;
+    chartDataMap.value = data.charts || { '7d': [], '30d': [], '12m': [] };
+    lowStockList.value = Array.isArray(data.low_stock) ? data.low_stock : [];
+    topProducts.value = Array.isArray(data.top_products) ? data.top_products : [];
+    recentOrders.value = Array.isArray(data.recent_orders) ? data.recent_orders : [];
+
+    const currentSeries = chartDataMap.value[activeRange.value] || [];
+    selectedBarIndex.value = Math.max(currentSeries.length - 1, 0);
+  } catch (err) {
+    showToast(err.response?.data?.message || 'Gagal memuat ringkasan dashboard.');
+  } finally {
+    loading.value = false;
   }
-  target.stock += 5;
-  showToast(`Stok ${target.name} (EU ${target.size}) ditambah +5 (Total: ${target.stock})`);
 }
 
-// Top 5 Best Sellers
-const topProducts = computed(() =>
-  [...CATALOG_SNEAKERS]
-    .sort((a, b) => (b.soldCount || 0) - (a.soldCount || 0))
-    .slice(0, 5)
-    .map((p) => ({
-      id: p.id,
-      name: p.name,
-      brand: p.brand,
-      soldCount: p.soldCount || 0,
-      revenue: (p.soldCount || 0) * p.price,
-      image: p.variants?.[0]?.image || '',
-    }))
-);
+async function restockVariant(item) {
+  if (!item?.id || restockingId.value) {
+    return;
+  }
+  restockingId.value = item.id;
+  try {
+    const { data } = await api.patch(`/admin/variants/${item.id}/restock`, { amount: 5 });
+    const nextStock = data.variant?.stock ?? item.stock + 5;
+    item.stock = nextStock;
+    showToast(data.message || `Stok ${item.name} (EU ${item.size}) ditambah +5 (Total: ${nextStock})`);
+  } catch (err) {
+    showToast(err.response?.data?.message || 'Gagal menambah stok varian.');
+  } finally {
+    restockingId.value = null;
+  }
+}
 
 const maxTopSold = computed(() =>
   Math.max(...topProducts.value.map((p) => p.soldCount), 1)
 );
-
-// Recent Orders
-const recentOrders = computed(() => orders.value.slice(0, 6));
 
 function statusMeta(status) {
   return ORDER_STATUS_META[status] || ORDER_STATUS_META.pending_payment;
@@ -633,4 +604,8 @@ function showToast(msg) {
     toastText.value = '';
   }, 3000);
 }
+
+onMounted(() => {
+  fetchDashboard();
+});
 </script>

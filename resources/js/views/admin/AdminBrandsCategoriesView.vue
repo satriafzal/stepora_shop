@@ -44,13 +44,13 @@
 
         <div class="bg-white rounded-2xl border border-neutral-200/80 p-4 sm:p-5 shadow-xs space-y-1.5">
           <p class="text-[10px] font-bold tracking-[0.16em] uppercase text-neutral-400">
-            Produk Aktif
+            Produk Terdaftar
           </p>
           <p class="text-xl sm:text-2xl font-bold text-[#212121]">
-            {{ activeProducts.length }}
+            {{ totalLinkedProductsCount }}
           </p>
           <p class="text-[11px] text-neutral-500">
-            Tersinkron dari katalog produk
+            Tersinkron dari katalog SQLite
           </p>
         </div>
 
@@ -111,12 +111,13 @@
 
           <button
             type="button"
-            @click="resetDemoData"
-            class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#f5f4f0] hover:bg-[#eceae4] text-[11px] font-semibold text-neutral-600 hover:text-[#212121] transition-colors cursor-pointer shrink-0"
-            title="Kembalikan data demo awal"
+            :disabled="loading"
+            @click="refreshMasterData"
+            class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#f5f4f0] hover:bg-[#eceae4] disabled:opacity-50 text-[11px] font-semibold text-neutral-600 hover:text-[#212121] transition-colors cursor-pointer shrink-0"
+            title="Muat ulang master data dari server"
           >
-            <RefreshCw class="w-3.5 h-3.5" />
-            <span>Reset Demo</span>
+            <RefreshCw class="w-3.5 h-3.5" :class="loading ? 'animate-spin' : ''" />
+            <span>Muat Ulang</span>
           </button>
         </div>
       </section>
@@ -176,16 +177,16 @@
                   <span
                     class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider"
                     :class="
-                      linkedActiveProducts('brand', brand.name).length > 0
+                      (brand.linked_products?.length || 0) > 0
                         ? 'bg-[#212121] text-white'
                         : 'bg-[#f5f4f0] text-neutral-500'
                     "
                   >
                     <ShieldCheck
-                      v-if="linkedActiveProducts('brand', brand.name).length > 0"
+                      v-if="(brand.linked_products?.length || 0) > 0"
                       class="w-3 h-3"
                     />
-                    <span>{{ linkedActiveProducts('brand', brand.name).length }} Produk Aktif</span>
+                    <span>{{ brand.linked_products?.length || 0 }} Produk</span>
                   </span>
                 </td>
 
@@ -260,16 +261,16 @@
                   <span
                     class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider"
                     :class="
-                      linkedActiveProducts('category', category.name).length > 0
+                      (category.linked_products?.length || 0) > 0
                         ? 'bg-[#212121] text-white'
                         : 'bg-[#f5f4f0] text-neutral-500'
                     "
                   >
                     <ShieldCheck
-                      v-if="linkedActiveProducts('category', category.name).length > 0"
+                      v-if="(category.linked_products?.length || 0) > 0"
                       class="w-3 h-3"
                     />
-                    <span>{{ linkedActiveProducts('category', category.name).length }} Produk Aktif</span>
+                    <span>{{ category.linked_products?.length || 0 }} Produk</span>
                   </span>
                 </td>
 
@@ -306,6 +307,8 @@
       v-model="modalOpen"
       :mode="modalMode"
       :item="editingItem"
+      :saving="savingItem"
+      :error-message="modalError"
       @save="handleSaveItem"
     />
 
@@ -391,10 +394,11 @@
               </button>
               <button
                 type="button"
+                :disabled="deletingItem"
                 @click="executeDelete"
-                class="px-5 py-2.5 rounded-full bg-red-600 text-white text-xs font-bold uppercase tracking-wider hover:bg-red-700 transition-colors cursor-pointer"
+                class="px-5 py-2.5 rounded-full bg-red-600 text-white text-xs font-bold uppercase tracking-wider hover:bg-red-700 disabled:opacity-50 transition-colors cursor-pointer"
               >
-                Ya, Hapus
+                {{ deletingItem ? 'Menghapus...' : 'Ya, Hapus' }}
               </button>
             </div>
           </template>
@@ -403,19 +407,15 @@
     </Teleport>
 
     <!-- Feedback Toast -->
-    <div
-      v-if="toastText"
-      class="fixed bottom-6 right-6 z-50 bg-[#212121] text-white px-5 py-3 rounded-full shadow-lg text-xs font-medium"
-    >
-      {{ toastText }}
-    </div>
+    <ToastNotification :message="toastText" />
   </AdminLayout>
 </template>
 
 <script setup>
-import { ref, computed } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import AdminLayout from '../../components/admin/AdminLayout.vue';
 import AdminMasterDataModal from '../../components/admin/AdminMasterDataModal.vue';
+import ToastNotification from '../../components/common/ToastNotification.vue';
 import {
   Lock,
   Pencil,
@@ -426,144 +426,17 @@ import {
   Tags,
   Trash2,
   TriangleAlert,
-} from 'lucide-vue-next';
-import { CATALOG_SNEAKERS } from '../../data/sneakers';
-import { loadOrders } from '../../data/orders';
+} from '../../icons';
+import api from '../../services/api';
 
-const BRANDS_STORAGE_KEY = 'stepora_admin_brands';
-const CATEGORIES_STORAGE_KEY = 'stepora_admin_categories';
+const loading = ref(true);
+const savingItem = ref(false);
+const deletingItem = ref(false);
+const modalError = ref('');
 
-const DEFAULT_BRANDS = [
-  {
-    id: 1,
-    name: 'Stepora',
-    slug: 'stepora',
-    origin: 'In-House Lab',
-    logo_url: 'https://images.unsplash.com/photo-1595950653106-6c9ebd614d3a?auto=format&fit=crop&w=400&q=80',
-    description: 'Signature label dengan serat kayu eukaliptus, wol merino, dan midsole SweetFoam berbasis bio.',
-  },
-  {
-    id: 2,
-    name: 'Nike',
-    slug: 'nike',
-    origin: 'Beaverton, OR',
-    logo_url: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=400&q=80',
-    description: 'Siluet court heritage dan road-running responsif dengan teknologi Zoom Air.',
-  },
-  {
-    id: 3,
-    name: 'New Balance',
-    slug: 'new-balance',
-    origin: 'Boston, MA',
-    logo_url: 'https://images.unsplash.com/photo-1539185441755-769473a23570?auto=format&fit=crop&w=400&q=80',
-    description: 'Perpaduan craftmanship suede & mesh dengan stabilitas seri 990 dan bantalan FuelCell.',
-  },
-  {
-    id: 4,
-    name: 'Adidas',
-    slug: 'adidas',
-    origin: 'Herzogenaurach',
-    logo_url: 'https://images.unsplash.com/photo-1606107557195-0e29a4b5b4aa?auto=format&fit=crop&w=400&q=80',
-    description: 'Dari trainer performa Boost hingga siluet klasik Forum berkarakter three-stripes.',
-  },
-  {
-    id: 5,
-    name: 'Asics',
-    slug: 'asics',
-    origin: 'Kobe, Japan',
-    logo_url: 'https://images.unsplash.com/photo-1584735175315-9d5df23860e6?auto=format&fit=crop&w=400&q=80',
-    description: 'Biomekanika Jepang dengan bantalan GEL yang stabil untuk lari jarak jauh maupun gaya Y2K.',
-  },
-  {
-    id: 6,
-    name: 'Converse',
-    slug: 'converse',
-    origin: 'Malden, MA',
-    logo_url: 'https://images.unsplash.com/photo-1607522370275-f14206abe5d3?auto=format&fit=crop&w=400&q=80',
-    description: 'Kanvas organik heavyweight ikonik Chuck 70 dengan insole empuk OrthoLite.',
-  },
-  {
-    id: 7,
-    name: 'Compass',
-    slug: 'compass',
-    origin: 'Bandung, Indonesia',
-    logo_url: '',
-    description: 'Draft partner brand lokal (0 produk aktif — aman dites hapus atau diedit).',
-  },
-];
-
-const DEFAULT_CATEGORIES = [
-  {
-    id: 1,
-    name: 'Running',
-    slug: 'running',
-    description: 'Sneakers lari dengan upper mesh bernapas dan bantalan energi tinggi untuk jarak harian.',
-  },
-  {
-    id: 2,
-    name: 'Lifestyle',
-    slug: 'lifestyle',
-    description: 'Siluet kasual serbaguna untuk mobilitas urban dan padu padan outfit sehari-hari.',
-  },
-  {
-    id: 3,
-    name: 'Slip-On',
-    slug: 'slip-on',
-    description: 'Model praktis tanpa tali dengan konstruksi collar lembut untuk pemakaian cepat.',
-  },
-  {
-    id: 4,
-    name: 'Low-Top',
-    slug: 'low-top',
-    description: 'Potongan rendah di bawah mata kaki yang ringan dan fleksibel untuk aktivitas harian.',
-  },
-  {
-    id: 5,
-    name: 'High-Top',
-    slug: 'high-top',
-    description: 'Potongan tinggi klasik yang menopang pergelangan kaki dengan karakter street style kuat.',
-  },
-  {
-    id: 6,
-    name: 'Basketball',
-    slug: 'basketball',
-    description: 'Sneakers lapangan basket dengan traksi multidirectional dan dukungan stabilitas lateral.',
-  },
-];
-
-function loadMasterList(key, fallback) {
-  try {
-    const raw = JSON.parse(localStorage.getItem(key) || 'null');
-    if (Array.isArray(raw) && raw.length > 0) {
-      return raw;
-    }
-  } catch {
-    // fallback to defaults
-  }
-  const seeded = fallback.map((item) => ({ ...item }));
-  localStorage.setItem(key, JSON.stringify(seeded));
-  return seeded;
-}
-
-function loadActiveProducts() {
-  try {
-    const raw = JSON.parse(localStorage.getItem('stepora_admin_products') || 'null');
-    if (Array.isArray(raw) && raw.length > 0) {
-      return raw.filter((p) => p.is_active !== false);
-    }
-  } catch {
-    // fallback to catalog seed
-  }
-  return CATALOG_SNEAKERS.map((p) => ({ ...p, is_active: true }));
-}
-
-const brands = ref(loadMasterList(BRANDS_STORAGE_KEY, DEFAULT_BRANDS));
-const categories = ref(loadMasterList(CATEGORIES_STORAGE_KEY, DEFAULT_CATEGORIES));
-const activeProducts = ref(loadActiveProducts());
-
-const pendingOrdersCount = computed(
-  () => loadOrders().filter((o) => o.status === 'processing').length
-);
+const brands = ref([]);
+const categories = ref([]);
+const pendingOrdersCount = ref(0);
 
 const activeTab = ref('brands');
 const searchQuery = ref('');
@@ -576,22 +449,37 @@ const deletePrompt = ref(null);
 const toastText = ref('');
 let toastTimer = null;
 
-function linkedActiveProducts(type, name) {
-  const target = String(name || '').trim().toLowerCase();
-  return activeProducts.value
-    .filter((p) => {
-      const val = type === 'brand' ? p.brand : p.category;
-      return String(val || '').trim().toLowerCase() === target;
-    })
-    .map((p) => p.name);
+async function fetchMasterData() {
+  loading.value = true;
+  try {
+    const [brandsRes, categoriesRes, ordersRes] = await Promise.all([
+      api.get('/admin/brands'),
+      api.get('/admin/categories'),
+      api.get('/admin/orders').catch(() => ({ data: { data: [] } })),
+    ]);
+
+    brands.value = Array.isArray(brandsRes.data?.data) ? brandsRes.data.data : [];
+    categories.value = Array.isArray(categoriesRes.data?.data) ? categoriesRes.data.data : [];
+
+    const ordersData = Array.isArray(ordersRes.data?.data) ? ordersRes.data.data : [];
+    pendingOrdersCount.value = ordersData.filter((o) => o.status === 'processing').length;
+  } catch (err) {
+    showToast(err.response?.data?.message || 'Gagal memuat master data dari server.');
+  } finally {
+    loading.value = false;
+  }
 }
+
+const totalLinkedProductsCount = computed(() =>
+  brands.value.reduce((sum, b) => sum + (b.products_count || b.linked_products?.length || 0), 0)
+);
 
 const protectedRelationsCount = computed(() => {
   const protectedBrands = brands.value.filter(
-    (b) => linkedActiveProducts('brand', b.name).length > 0
+    (b) => (b.linked_products?.length || 0) > 0
   ).length;
   const protectedCategories = categories.value.filter(
-    (c) => linkedActiveProducts('category', c.name).length > 0
+    (c) => (c.linked_products?.length || 0) > 0
   ).length;
   return protectedBrands + protectedCategories;
 });
@@ -621,84 +509,90 @@ function switchTab(tab) {
   searchQuery.value = '';
 }
 
-function persistBrands() {
-  localStorage.setItem(BRANDS_STORAGE_KEY, JSON.stringify(brands.value));
-}
-
-function persistCategories() {
-  localStorage.setItem(CATEGORIES_STORAGE_KEY, JSON.stringify(categories.value));
-}
-
 function openCreateModal() {
   modalMode.value = activeTab.value === 'brands' ? 'brand' : 'category';
   editingItem.value = null;
+  modalError.value = '';
   modalOpen.value = true;
 }
 
 function openEditModal(mode, item) {
   modalMode.value = mode;
   editingItem.value = item;
+  modalError.value = '';
   modalOpen.value = true;
 }
 
-function handleSaveItem(payload) {
-  if (modalMode.value === 'brand') {
-    const idx = brands.value.findIndex((b) => b.id === payload.id);
-    if (idx !== -1) {
-      brands.value[idx] = payload;
-      showToast(`Brand "${payload.name}" berhasil diperbarui.`);
-    } else {
-      brands.value.unshift(payload);
-      showToast(`Brand "${payload.name}" berhasil ditambahkan.`);
-    }
-    persistBrands();
-    return;
-  }
+async function handleSaveItem(payload) {
+  savingItem.value = true;
+  modalError.value = '';
 
-  const idx = categories.value.findIndex((c) => c.id === payload.id);
-  if (idx !== -1) {
-    categories.value[idx] = payload;
-    showToast(`Kategori "${payload.name}" berhasil diperbarui.`);
-  } else {
-    categories.value.unshift(payload);
-    showToast(`Kategori "${payload.name}" berhasil ditambahkan.`);
+  const isBrand = modalMode.value === 'brand';
+  const baseEndpoint = isBrand ? '/admin/brands' : '/admin/categories';
+
+  try {
+    if (payload.id) {
+      const { data } = await api.put(`${baseEndpoint}/${payload.id}`, payload);
+      showToast(data.message || 'Data berhasil diperbarui.');
+    } else {
+      const { data } = await api.post(baseEndpoint, payload);
+      showToast(data.message || 'Data baru berhasil ditambahkan.');
+    }
+
+    modalOpen.value = false;
+    await fetchMasterData();
+  } catch (err) {
+    const errors = err.response?.data?.errors;
+    const firstFieldError = errors ? Object.values(errors).flat()[0] : null;
+    modalError.value =
+      firstFieldError || err.response?.data?.message || 'Gagal menyimpan data.';
+  } finally {
+    savingItem.value = false;
   }
-  persistCategories();
 }
 
 function requestDelete(type, item) {
   deletePrompt.value = {
     type,
     item,
-    linkedProducts: linkedActiveProducts(type, item.name),
+    linkedProducts: Array.isArray(item.linked_products) ? item.linked_products : [],
   };
 }
 
-function executeDelete() {
-  if (!deletePrompt.value || deletePrompt.value.linkedProducts.length > 0) {
+async function executeDelete() {
+  if (!deletePrompt.value || deletePrompt.value.linkedProducts.length > 0 || deletingItem.value) {
     return;
   }
 
+  deletingItem.value = true;
   const { type, item } = deletePrompt.value;
-  if (type === 'brand') {
-    brands.value = brands.value.filter((b) => b.id !== item.id);
-    persistBrands();
-    showToast(`Brand "${item.name}" telah dihapus.`);
-  } else {
-    categories.value = categories.value.filter((c) => c.id !== item.id);
-    persistCategories();
-    showToast(`Kategori "${item.name}" telah dihapus.`);
-  }
+  const endpoint = type === 'brand' ? `/admin/brands/${item.id}` : `/admin/categories/${item.id}`;
 
-  deletePrompt.value = null;
+  try {
+    const { data } = await api.delete(endpoint);
+    if (type === 'brand') {
+      brands.value = brands.value.filter((b) => b.id !== item.id);
+    } else {
+      categories.value = categories.value.filter((c) => c.id !== item.id);
+    }
+    deletePrompt.value = null;
+    showToast(data.message || `"${item.name}" telah dihapus.`);
+  } catch (err) {
+    const linked = err.response?.data?.linked_products;
+    if (Array.isArray(linked) && linked.length > 0) {
+      deletePrompt.value.linkedProducts = linked;
+    } else {
+      deletePrompt.value = null;
+      showToast(err.response?.data?.message || 'Gagal menghapus data.');
+    }
+  } finally {
+    deletingItem.value = false;
+  }
 }
 
-function resetDemoData() {
-  brands.value = DEFAULT_BRANDS.map((b) => ({ ...b }));
-  categories.value = DEFAULT_CATEGORIES.map((c) => ({ ...c }));
-  persistBrands();
-  persistCategories();
-  showToast('Master data Brands & Categories dikembalikan ke data awal.');
+async function refreshMasterData() {
+  await fetchMasterData();
+  showToast('Master data Brands & Categories berhasil disinkronkan.');
 }
 
 function showToast(msg) {
@@ -710,4 +604,8 @@ function showToast(msg) {
     toastText.value = '';
   }, 3000);
 }
+
+onMounted(() => {
+  fetchMasterData();
+});
 </script>

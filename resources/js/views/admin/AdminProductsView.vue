@@ -107,7 +107,7 @@
               class="w-full px-3 py-2.5 rounded-xl bg-[#f8f7f4] border border-neutral-200 text-xs font-medium text-[#212121] focus:outline-none focus:border-[#212121]"
             >
               <option value="all">Semua Brand</option>
-              <option v-for="brand in FILTER_BRANDS" :key="brand" :value="brand">
+              <option v-for="brand in brandOptions" :key="brand" :value="brand">
                 {{ brand }}
               </option>
             </select>
@@ -120,7 +120,7 @@
               class="w-full px-3 py-2.5 rounded-xl bg-[#f8f7f4] border border-neutral-200 text-xs font-medium text-[#212121] focus:outline-none focus:border-[#212121]"
             >
               <option value="all">Semua Kategori</option>
-              <option v-for="cat in FILTER_CATEGORIES" :key="cat" :value="cat">
+              <option v-for="cat in categoryOptions" :key="cat" :value="cat">
                 {{ cat }}
               </option>
             </select>
@@ -168,12 +168,13 @@
             </button>
             <button
               type="button"
-              @click="resetDemoProducts"
-              class="inline-flex items-center gap-1 text-neutral-400 hover:text-[#212121] transition-colors cursor-pointer"
-              title="Kembalikan data contoh awal"
+              :disabled="loading"
+              @click="refreshProducts"
+              class="inline-flex items-center gap-1 text-neutral-400 hover:text-[#212121] disabled:opacity-50 transition-colors cursor-pointer"
+              title="Muat ulang katalog dari server"
             >
-              <RefreshCw class="w-3 h-3" />
-              <span>Reset Data Demo</span>
+              <RefreshCw class="w-3 h-3" :class="loading ? 'animate-spin' : ''" />
+              <span>Muat Ulang</span>
             </button>
           </div>
         </div>
@@ -181,7 +182,13 @@
 
       <!-- Products Table Card -->
       <section class="bg-white rounded-2xl border border-neutral-200/80 shadow-xs overflow-hidden">
-        <div v-if="filteredProducts.length === 0" class="py-16 px-6 text-center space-y-3">
+        <div v-if="loading && products.length === 0" class="py-16 px-6 text-center space-y-2">
+          <p class="text-xs font-bold uppercase tracking-widest text-neutral-400">
+            Memuat katalog produk...
+          </p>
+        </div>
+
+        <div v-else-if="filteredProducts.length === 0" class="py-16 px-6 text-center space-y-3">
           <p class="text-sm font-bold text-[#212121] uppercase">Tidak Ada Produk yang Cocok</p>
           <p class="text-xs text-neutral-500">Coba ubah kata kunci pencarian atau reset filter di atas.</p>
           <button
@@ -326,14 +333,14 @@
                       <Pencil class="w-4 h-4" />
                     </button>
 
-                    <router-link
-                      :to="`/products/${product.slug}`"
-                      target="_blank"
-                      class="p-2 rounded-xl text-neutral-500 hover:bg-[#f5f4f0] hover:text-[#212121] transition-colors"
-                      title="Lihat di Storefront"
+                    <button
+                      type="button"
+                      @click="openPreviewModal(product)"
+                      class="p-2 rounded-xl text-neutral-500 hover:bg-[#f5f4f0] hover:text-[#212121] transition-colors cursor-pointer"
+                      title="Quick Preview Produk"
                     >
                       <Eye class="w-4 h-4" />
-                    </router-link>
+                    </button>
 
                     <button
                       type="button"
@@ -366,7 +373,18 @@
       v-model="modalOpen"
       :product="editingProduct"
       :initial-tab="modalInitialTab"
+      :brands="brandOptions"
+      :categories="categoryOptions"
+      :saving="savingProduct"
+      :error-message="modalError"
       @save="handleSaveProduct"
+    />
+
+    <!-- Quick Preview Product Modal -->
+    <AdminProductPreviewModal
+      v-model="previewModalOpen"
+      :product="previewProduct"
+      @edit="(p) => openEditModal(p, 'info')"
     />
 
     <!-- Delete Confirmation Modal -->
@@ -422,10 +440,11 @@
             </button>
             <button
               type="button"
+              :disabled="deletingProduct"
               @click="executeDelete"
-              class="px-5 py-2.5 rounded-full bg-red-600 text-white text-xs font-bold uppercase tracking-wider hover:bg-red-700 transition-colors cursor-pointer"
+              class="px-5 py-2.5 rounded-full bg-red-600 text-white text-xs font-bold uppercase tracking-wider hover:bg-red-700 disabled:opacity-50 transition-colors cursor-pointer"
             >
-              Ya, Hapus Produk
+              {{ deletingProduct ? 'Menghapus...' : 'Ya, Hapus Produk' }}
             </button>
           </div>
         </div>
@@ -433,107 +452,38 @@
     </Teleport>
 
     <!-- Feedback Toast -->
-    <div
-      v-if="toastText"
-      class="fixed bottom-6 right-6 z-50 bg-[#212121] text-white px-5 py-3 rounded-full shadow-lg text-xs font-medium"
-    >
-      {{ toastText }}
-    </div>
+    <ToastNotification :message="toastText" />
   </AdminLayout>
 </template>
 
 <script setup>
-import { ref, computed } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import { useRoute } from 'vue-router';
 import AdminLayout from '../../components/admin/AdminLayout.vue';
 import AdminProductModal from '../../components/admin/AdminProductModal.vue';
+import AdminProductPreviewModal from '../../components/admin/AdminProductPreviewModal.vue';
+import ToastNotification from '../../components/common/ToastNotification.vue';
 import { Archive, Eye, Pencil, Plus, RefreshCw, Search, Trash2, TriangleAlert } from '../../icons';
-import { CATALOG_SNEAKERS, FILTER_BRANDS, FILTER_CATEGORIES } from '../../data/sneakers';
-import { loadOrders } from '../../data/orders';
 import { formatRupiah } from '../../utils/formatters';
+import api from '../../services/api';
 
-const STORAGE_KEY = 'stepora_admin_products';
+const loading = ref(true);
+const savingProduct = ref(false);
+const deletingProduct = ref(false);
+const modalError = ref('');
 
-function normalizeCatalogProduct(item) {
-  const gallery = [];
-  (item.variants || []).forEach((variant, vIdx) => {
-    const photos = variant.gallery && variant.gallery.length ? variant.gallery : [variant.image];
-    photos.forEach((url, pIdx) => {
-      if (!url) return;
-      gallery.push({
-        id: `img-${item.id}-${vIdx}-${pIdx}`,
-        image_url: url,
-        color_tag: variant.color || 'Default',
-        is_primary: vIdx === 0 && pIdx === 0,
-      });
-    });
-  });
+const products = ref([]);
+const brandsList = ref([]);
+const categoriesList = ref([]);
+const pendingOrdersCount = ref(0);
 
-  const typeVariants =
-    item.typeVariants && item.typeVariants.length
-      ? item.typeVariants
-      : [{ id: 'std', label: 'Standard Fit', code: 'STD', priceAdjustment: 0 }];
-
-  const primaryType = typeVariants[0];
-  const primaryVariant = item.variants?.[0] || { color: 'Default', hex: '#EAE5DC' };
-  const brandCode = (item.brand || 'SNK').replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase();
-
-  const variantMatrix = [];
-  (item.variants || [primaryVariant]).forEach((variant) => {
-    const colorCode = (variant.color || 'CLR').replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase();
-    (item.sizes || []).forEach((szObj) => {
-      variantMatrix.push({
-        id: `var-${item.id}-${variant.color}-${szObj.eu}`,
-        sku: `SNK-${brandCode}-${item.id}-${primaryType.code}-${colorCode}-${szObj.eu}`,
-        type_variant: primaryType.label,
-        color: variant.color,
-        color_hex: variant.hex || '#EAE5DC',
-        size: szObj.eu,
-        price_adjustment: primaryType.priceAdjustment || 0,
-        stock: szObj.stock,
-      });
-    });
-  });
-
-  return {
-    id: item.id,
-    name: item.name,
-    slug: item.slug,
-    brand: item.brand,
-    category: item.category,
-    gender: item.gender || 'unisex',
-    price: item.price,
-    is_active: true,
-    description: item.description || '',
-    materialInfo: item.materialInfo || '',
-    gallery,
-    variantMatrix,
-  };
-}
-
-function loadInitialProducts() {
-  try {
-    const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
-    if (Array.isArray(raw) && raw.length > 0) {
-      return raw;
-    }
-  } catch {
-    // fallback to seed catalog
-  }
-  const seeded = CATALOG_SNEAKERS.map(normalizeCatalogProduct);
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(seeded));
-  return seeded;
-}
-
-const products = ref(loadInitialProducts());
-const pendingOrdersCount = computed(
-  () => loadOrders().filter((o) => o.status === 'processing').length
-);
+const brandOptions = computed(() => brandsList.value.map((b) => b.name));
+const categoryOptions = computed(() => categoriesList.value.map((c) => c.name));
 
 const route = useRoute();
 
 // Filters (supports deep-linking from Admin Dashboard)
-const validStockFilters = ['all', 'low', 'out', 'healthy'];
+const validStockFilters = ['all', 'low', 'out', 'safe'];
 const initialStockFilter =
   typeof route.query.stock === 'string' && validStockFilters.includes(route.query.stock)
     ? route.query.stock
@@ -548,12 +498,33 @@ const stockFilter = ref(initialStockFilter);
 const modalOpen = ref(false);
 const editingProduct = ref(null);
 const modalInitialTab = ref('info');
+const previewModalOpen = ref(false);
+const previewProduct = ref(null);
 const deleteTarget = ref(null);
 const toastText = ref('');
 let toastTimer = null;
 
-function persistProducts() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(products.value));
+async function fetchAllData() {
+  loading.value = true;
+  try {
+    const [prodRes, brandRes, catRes, ordersRes] = await Promise.all([
+      api.get('/admin/products'),
+      api.get('/admin/brands'),
+      api.get('/admin/categories'),
+      api.get('/admin/orders').catch(() => ({ data: { data: [] } })),
+    ]);
+
+    products.value = Array.isArray(prodRes.data?.data) ? prodRes.data.data : [];
+    brandsList.value = Array.isArray(brandRes.data?.data) ? brandRes.data.data : [];
+    categoriesList.value = Array.isArray(catRes.data?.data) ? catRes.data.data : [];
+
+    const ordersData = Array.isArray(ordersRes.data?.data) ? ordersRes.data.data : [];
+    pendingOrdersCount.value = ordersData.filter((o) => o.status === 'processing').length;
+  } catch (err) {
+    showToast(err.response?.data?.message || 'Gagal memuat katalog produk dari server.');
+  } finally {
+    loading.value = false;
+  }
 }
 
 // Product helpers
@@ -662,59 +633,101 @@ function resetFilters() {
   stockFilter.value = 'all';
 }
 
-function resetDemoProducts() {
-  products.value = CATALOG_SNEAKERS.map(normalizeCatalogProduct);
-  persistProducts();
-  showToast('Data katalog admin dikembalikan ke data demo awal.');
+async function refreshProducts() {
+  await fetchAllData();
+  showToast('Katalog produk berhasil disinkronkan dari database.');
 }
 
 function openCreateModal() {
   editingProduct.value = null;
   modalInitialTab.value = 'info';
+  modalError.value = '';
   modalOpen.value = true;
 }
 
 function openEditModal(product, tab = 'info') {
   editingProduct.value = product;
   modalInitialTab.value = tab;
+  modalError.value = '';
   modalOpen.value = true;
 }
 
-function handleSaveProduct(payload) {
-  const existingIdx = products.value.findIndex((p) => p.id === payload.id);
-  if (existingIdx !== -1) {
-    products.value[existingIdx] = payload;
-    showToast(`Produk "${payload.name}" berhasil diperbarui.`);
-  } else {
-    products.value.unshift(payload);
-    showToast(`Produk baru "${payload.name}" berhasil ditambahkan.`);
-  }
-  persistProducts();
+function openPreviewModal(product) {
+  previewProduct.value = product;
+  previewModalOpen.value = true;
 }
 
-function toggleArchive(product) {
-  product.is_active = !product.is_active;
-  persistProducts();
-  showToast(
-    product.is_active
-      ? `"${product.name}" diaktifkan kembali.`
-      : `"${product.name}" dipindahkan ke Arsip.`
-  );
+async function handleSaveProduct(payload) {
+  savingProduct.value = true;
+  modalError.value = '';
+  try {
+    if (payload.id) {
+      const { data } = await api.put(`/admin/products/${payload.id}`, payload);
+      const updated = data.product;
+      const idx = products.value.findIndex((p) => p.id === updated.id);
+      if (idx !== -1) {
+        products.value[idx] = updated;
+      }
+      showToast(data.message || `Produk "${updated.name}" berhasil diperbarui.`);
+    } else {
+      const { data } = await api.post('/admin/products', payload);
+      const created = data.product;
+      products.value.unshift(created);
+      showToast(data.message || `Produk baru "${created.name}" berhasil ditambahkan.`);
+    }
+    modalOpen.value = false;
+  } catch (err) {
+    const errors = err.response?.data?.errors;
+    const firstFieldError = errors ? Object.values(errors).flat()[0] : null;
+    modalError.value =
+      firstFieldError || err.response?.data?.message || 'Gagal menyimpan produk.';
+  } finally {
+    savingProduct.value = false;
+  }
+}
+
+async function toggleArchive(product) {
+  try {
+    const { data } = await api.patch(`/admin/products/${product.id}/toggle-active`);
+    const updated = data.product;
+    const idx = products.value.findIndex((p) => p.id === product.id);
+    if (idx !== -1 && updated) {
+      products.value[idx] = updated;
+    } else {
+      product.is_active = !product.is_active;
+    }
+    showToast(
+      data.message ||
+        (product.is_active
+          ? `"${product.name}" diaktifkan kembali.`
+          : `"${product.name}" dipindahkan ke Arsip.`)
+    );
+  } catch (err) {
+    showToast(err.response?.data?.message || 'Gagal mengubah status produk.');
+  }
 }
 
 function confirmDelete(product) {
   deleteTarget.value = product;
 }
 
-function executeDelete() {
-  if (!deleteTarget.value) {
+async function executeDelete() {
+  if (!deleteTarget.value || deletingProduct.value) {
     return;
   }
-  const removedName = deleteTarget.value.name;
-  products.value = products.value.filter((p) => p.id !== deleteTarget.value.id);
-  deleteTarget.value = null;
-  persistProducts();
-  showToast(`Produk "${removedName}" telah dihapus.`);
+  deletingProduct.value = true;
+  try {
+    const targetId = deleteTarget.value.id;
+    const removedName = deleteTarget.value.name;
+    const { data } = await api.delete(`/admin/products/${targetId}`);
+    products.value = products.value.filter((p) => p.id !== targetId);
+    deleteTarget.value = null;
+    showToast(data.message || `Produk "${removedName}" telah dihapus.`);
+  } catch (err) {
+    showToast(err.response?.data?.message || 'Gagal menghapus produk.');
+  } finally {
+    deletingProduct.value = false;
+  }
 }
 
 function showToast(msg) {
@@ -726,4 +739,8 @@ function showToast(msg) {
     toastText.value = '';
   }, 3000);
 }
+
+onMounted(() => {
+  fetchAllData();
+});
 </script>

@@ -29,6 +29,12 @@
 
         <!-- Modal Body -->
         <form id="admin-master-form" @submit.prevent="handleSave" class="flex-1 overflow-y-auto p-6 space-y-4">
+          <div
+            v-if="errorMessage"
+            class="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs font-medium text-red-700"
+          >
+            {{ errorMessage }}
+          </div>
           <div class="space-y-1.5">
             <label class="block text-[11px] font-bold tracking-wider uppercase text-neutral-500">
               {{ mode === 'brand' ? 'Nama Brand' : 'Nama Kategori / Tipe' }} <span class="text-red-500">*</span>
@@ -102,7 +108,7 @@
 
                 <input
                   v-model.trim="form.logo_url"
-                  type="url"
+                  type="text"
                   placeholder="https://images.unsplash.com/..."
                   class="flex-1 px-3.5 py-2.5 rounded-xl bg-[#f8f7f4] border border-neutral-200 text-xs text-[#212121] placeholder-neutral-400 focus:outline-none focus:border-[#212121] focus:bg-white"
                 />
@@ -139,9 +145,10 @@
           <button
             type="submit"
             form="admin-master-form"
-            class="px-6 py-2.5 rounded-full bg-[#212121] text-white text-xs font-bold tracking-wider uppercase hover:bg-neutral-800 transition-colors cursor-pointer"
+            :disabled="saving"
+            class="px-6 py-2.5 rounded-full bg-[#212121] text-white text-xs font-bold tracking-wider uppercase hover:bg-neutral-800 disabled:opacity-50 transition-colors cursor-pointer"
           >
-            {{ isEditMode ? 'Simpan Perubahan' : 'Simpan Data' }}
+            {{ saving ? 'Menyimpan...' : isEditMode ? 'Simpan Perubahan' : 'Simpan Data' }}
           </button>
         </div>
       </div>
@@ -151,7 +158,7 @@
 
 <script setup>
 import { reactive, ref, computed, watch } from 'vue';
-import { Upload, X } from 'lucide-vue-next';
+import { Upload, X } from '../../icons';
 
 const props = defineProps({
   modelValue: {
@@ -165,6 +172,14 @@ const props = defineProps({
   item: {
     type: Object,
     default: null,
+  },
+  saving: {
+    type: Boolean,
+    default: false,
+  },
+  errorMessage: {
+    type: String,
+    default: '',
   },
 });
 
@@ -259,7 +274,7 @@ function handleSave() {
 
   const finalSlug = form.slug || slugify(form.name) || `item-${Date.now()}`;
   const payload = {
-    id: form.id || Date.now(),
+    id: form.id,
     name: form.name,
     slug: finalSlug,
     description: form.description,
@@ -271,6 +286,5 @@ function handleSave() {
   }
 
   emit('save', payload);
-  closeModal();
 }
 </script>

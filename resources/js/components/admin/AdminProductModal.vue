@@ -54,6 +54,12 @@
 
       <!-- Modal Body -->
       <form id="admin-product-form" @submit.prevent="handleSave" class="flex-1 overflow-y-auto p-6 space-y-6">
+        <div
+          v-if="errorMessage"
+          class="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs font-medium text-red-700"
+        >
+          {{ errorMessage }}
+        </div>
         <!-- TAB 1: INFORMASI PRODUK -->
         <div v-show="activeTab === 'info'" class="space-y-5">
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -94,7 +100,7 @@
                 v-model="form.brand"
                 class="w-full px-3.5 py-2.5 rounded-xl bg-[#f8f7f4] border border-neutral-200 text-xs font-medium text-[#212121] focus:outline-none focus:border-[#212121] focus:bg-white"
               >
-                <option v-for="brand in FILTER_BRANDS" :key="brand" :value="brand">
+                <option v-for="brand in brandOptions" :key="brand" :value="brand">
                   {{ brand }}
                 </option>
               </select>
@@ -108,7 +114,7 @@
                 v-model="form.category"
                 class="w-full px-3.5 py-2.5 rounded-xl bg-[#f8f7f4] border border-neutral-200 text-xs font-medium text-[#212121] focus:outline-none focus:border-[#212121] focus:bg-white"
               >
-                <option v-for="cat in FILTER_CATEGORIES" :key="cat" :value="cat">
+                <option v-for="cat in categoryOptions" :key="cat" :value="cat">
                   {{ cat }}
                 </option>
               </select>
@@ -233,7 +239,7 @@
             <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
               <input
                 v-model.trim="newImageUrl"
-                type="url"
+                type="text"
                 placeholder="https://images.unsplash.com/..."
                 class="sm:col-span-6 px-3.5 py-2.5 rounded-xl bg-white border border-neutral-200 text-xs text-[#212121] placeholder-neutral-400 focus:outline-none focus:border-[#212121]"
               />
@@ -565,9 +571,10 @@
           <button
             type="submit"
             form="admin-product-form"
-            class="px-6 py-2.5 rounded-full bg-[#212121] text-white text-xs font-bold tracking-wider uppercase hover:bg-neutral-800 transition-colors cursor-pointer"
+            :disabled="saving"
+            class="px-6 py-2.5 rounded-full bg-[#212121] text-white text-xs font-bold tracking-wider uppercase hover:bg-neutral-800 disabled:opacity-50 transition-colors cursor-pointer"
           >
-            {{ isEditMode ? 'Simpan Perubahan' : 'Simpan Produk' }}
+            {{ saving ? 'Menyimpan...' : isEditMode ? 'Simpan Perubahan' : 'Simpan Produk' }}
           </button>
         </div>
       </div>
@@ -578,7 +585,7 @@
 
 <script setup>
 import { ref, reactive, computed, watch } from 'vue';
-import { Plus, Star, Trash2, Upload, X } from 'lucide-vue-next';
+import { Plus, Star, Trash2, Upload, X } from '../../icons';
 import { FILTER_BRANDS, FILTER_CATEGORIES, FILTER_EU_SIZES } from '../../data/sneakers';
 
 const props = defineProps({
@@ -594,9 +601,32 @@ const props = defineProps({
     type: String,
     default: 'info',
   },
+  brands: {
+    type: Array,
+    default: () => [],
+  },
+  categories: {
+    type: Array,
+    default: () => [],
+  },
+  saving: {
+    type: Boolean,
+    default: false,
+  },
+  errorMessage: {
+    type: String,
+    default: '',
+  },
 });
 
 const emit = defineEmits(['update:modelValue', 'save']);
+
+const brandOptions = computed(() =>
+  props.brands.length > 0 ? props.brands : FILTER_BRANDS
+);
+const categoryOptions = computed(() =>
+  props.categories.length > 0 ? props.categories : FILTER_CATEGORIES
+);
 
 const activeTab = ref('info');
 const slugTouched = ref(false);
@@ -673,8 +703,8 @@ watch(
       form.id = props.product.id;
       form.name = props.product.name || '';
       form.slug = props.product.slug || slugify(props.product.name);
-      form.brand = props.product.brand || FILTER_BRANDS[0];
-      form.category = props.product.category || FILTER_CATEGORIES[0];
+      form.brand = props.product.brand || brandOptions.value[0];
+      form.category = props.product.category || categoryOptions.value[0];
       form.gender = props.product.gender || 'men';
       form.price = Number(props.product.price) || 0;
       form.is_active = props.product.is_active !== false;
@@ -693,8 +723,8 @@ watch(
       form.id = null;
       form.name = '';
       form.slug = '';
-      form.brand = FILTER_BRANDS[0];
-      form.category = FILTER_CATEGORIES[0];
+      form.brand = brandOptions.value[0];
+      form.category = categoryOptions.value[0];
       form.gender = 'men';
       form.price = 1499000;
       form.is_active = true;
@@ -854,7 +884,7 @@ function handleSave() {
       : [{ id: `img-${Date.now()}`, image_url: fallbackImg, color_tag: builder.color || 'Default', is_primary: true }];
 
   emit('save', {
-    id: form.id || Date.now(),
+    id: form.id,
     name: form.name,
     slug: finalSlug,
     brand: form.brand,
@@ -872,7 +902,5 @@ function handleSave() {
       stock: Math.max(0, Number(v.stock) || 0),
     })),
   });
-
-  closeModal();
 }
 </script>
