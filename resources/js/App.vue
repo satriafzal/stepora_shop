@@ -9,7 +9,7 @@
 </template>
 
 <script setup>
-import { watch, nextTick, onMounted } from 'vue';
+import { watch, nextTick, onMounted, onBeforeUnmount } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
@@ -19,6 +19,7 @@ import { useSmoothScroll } from './composables/useSmoothScroll';
 import { useAuthStore } from './stores/auth';
 import { useWishlistStore } from './stores/wishlist';
 import { useCartStore } from './stores/cart';
+import { useOrderNotificationsStore } from './stores/orderNotifications';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -27,14 +28,21 @@ const router = useRouter();
 const authStore = useAuthStore();
 const wishlistStore = useWishlistStore();
 const cartStore = useCartStore();
+const orderNotificationsStore = useOrderNotificationsStore();
 const { scrollToTop } = useSmoothScroll();
 
 async function syncCustomerStores() {
   if (authStore.isAuthenticated && !authStore.isAdmin) {
-    await Promise.all([wishlistStore.fetchWishlist(), cartStore.fetchCart()]);
+    await Promise.all([
+      wishlistStore.fetchWishlist(),
+      cartStore.fetchCart(),
+      orderNotificationsStore.fetchUnreadCount(true),
+    ]);
+    orderNotificationsStore.startRealtimeSync();
   } else {
     wishlistStore.clear();
     cartStore.resetLocal();
+    orderNotificationsStore.clear();
   }
 }
 
@@ -68,6 +76,10 @@ onMounted(async () => {
   } else if (currentRoute.meta.guestOnly) {
     router.replace(verifiedUser.role === 'admin' ? '/admin' : '/products');
   }
+});
+
+onBeforeUnmount(() => {
+  orderNotificationsStore.stopRealtimeSync();
 });
 
 watch(

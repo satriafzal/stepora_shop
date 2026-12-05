@@ -67,10 +67,24 @@
               v-for="item in innerNavLinks"
               :key="item.label"
               :to="item.to"
-              class="relative py-1 hover:opacity-70 transition-opacity after:content-[''] after:absolute after:bottom-0 after:left-0 after:h-[1.5px] after:bg-[#212121] after:transition-all after:duration-300"
+              class="relative py-1 inline-flex items-center gap-1.5 hover:opacity-70 transition-opacity after:content-[''] after:absolute after:bottom-0 after:left-0 after:h-[1.5px] after:bg-[#212121] after:transition-all after:duration-300"
               :class="isLinkActive(item) ? 'after:w-full' : 'after:w-0 hover:after:w-full'"
             >
-              {{ item.label }}
+              <span>{{ item.label }}</span>
+              <AnimatePresence>
+                <motion.span
+                  v-if="item.key === 'orders' && orderNotificationsStore.unreadCount > 0"
+                  :key="orderNotificationsStore.unreadCount"
+                  :initial="{ scale: 0.4, opacity: 0 }"
+                  :animate="{ scale: 1, opacity: 1 }"
+                  :exit="{ scale: 0.4, opacity: 0 }"
+                  :transition="{ type: 'spring', stiffness: 450, damping: 22 }"
+                  class="min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold tracking-normal flex items-center justify-center shadow-xs"
+                  :title="`${orderNotificationsStore.unreadCount} pesanan memiliki update terbaru`"
+                >
+                  {{ orderNotificationsStore.unreadCount }}
+                </motion.span>
+              </AnimatePresence>
             </router-link>
           </template>
         </nav>
@@ -234,7 +248,15 @@
                 @click="mobileMenuOpen = false"
                 class="py-2 border-b border-neutral-100 flex items-center justify-between"
               >
-                <span>{{ item.label }}</span>
+                <span class="inline-flex items-center gap-2">
+                  <span>{{ item.label }}</span>
+                  <span
+                    v-if="item.key === 'orders' && orderNotificationsStore.unreadCount > 0"
+                    class="min-w-[18px] h-[18px] px-1.5 rounded-full bg-red-600 text-white text-[10px] font-bold tracking-normal flex items-center justify-center"
+                  >
+                    {{ orderNotificationsStore.unreadCount }}
+                  </span>
+                </span>
                 <ChevronRight class="w-4 h-4 text-neutral-400" />
               </router-link>
             </template>
@@ -289,6 +311,7 @@ import { ChevronRight, Heart, Search, ShoppingBag, User, LogOut, Menu, X } from 
 import { useCartStore } from '../stores/cart';
 import { useAuthStore } from '../stores/auth';
 import { useWishlistStore } from '../stores/wishlist';
+import { useOrderNotificationsStore } from '../stores/orderNotifications';
 import LogoutConfirmModal from './common/LogoutConfirmModal.vue';
 
 const router = useRouter();
@@ -296,6 +319,7 @@ const route = useRoute();
 const cartStore = useCartStore();
 const authStore = useAuthStore();
 const wishlistStore = useWishlistStore();
+const orderNotificationsStore = useOrderNotificationsStore();
 
 // On Home: Navigation jumps to page sections
 const homeSectionLinks = [
