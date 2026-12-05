@@ -153,18 +153,25 @@
             </button>
             <button
               type="button"
-              @click="resetDemoReviews"
-              class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#f5f4f0] hover:bg-[#eceae4] text-[11px] font-semibold text-neutral-600 hover:text-[#212121] transition-colors cursor-pointer"
+              :disabled="loading"
+              @click="refreshReviews"
+              class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#f5f4f0] hover:bg-[#eceae4] disabled:opacity-50 text-[11px] font-semibold text-neutral-600 hover:text-[#212121] transition-colors cursor-pointer"
             >
-              <RefreshCw class="w-3.5 h-3.5" />
-              <span>Reset Demo</span>
+              <RefreshCw class="w-3.5 h-3.5" :class="loading ? 'animate-spin' : ''" />
+              <span>Muat Ulang</span>
             </button>
           </div>
         </div>
       </section>
 
       <!-- Editorial Review Moderation Cards -->
-      <section v-if="filteredReviews.length === 0" class="bg-white rounded-2xl border border-neutral-200/80 py-16 px-6 text-center space-y-3 shadow-xs">
+      <section v-if="loading && reviews.length === 0" class="bg-white rounded-2xl border border-neutral-200/80 py-16 px-6 text-center shadow-xs">
+        <p class="text-xs font-bold uppercase tracking-widest text-neutral-400">
+          Memuat daftar ulasan...
+        </p>
+      </section>
+
+      <section v-else-if="filteredReviews.length === 0" class="bg-white rounded-2xl border border-neutral-200/80 py-16 px-6 text-center space-y-3 shadow-xs">
         <MessageSquare class="w-6 h-6 text-neutral-300 mx-auto" />
         <p class="text-sm font-bold text-[#212121] uppercase">Ulasan Tidak Ditemukan</p>
         <p class="text-xs text-neutral-500">Ubah filter rating, fit feedback, atau kata kunci pencarian.</p>
@@ -345,10 +352,11 @@
             </button>
             <button
               type="button"
+              :disabled="deletingReview"
               @click="executeDelete"
-              class="px-5 py-2.5 rounded-full bg-red-600 text-white text-xs font-bold uppercase tracking-wider hover:bg-red-700 transition-colors cursor-pointer"
+              class="px-5 py-2.5 rounded-full bg-red-600 text-white text-xs font-bold uppercase tracking-wider hover:bg-red-700 disabled:opacity-50 transition-colors cursor-pointer"
             >
-              Ya, Hapus Ulasan
+              {{ deletingReview ? 'Menghapus...' : 'Ya, Hapus Ulasan' }}
             </button>
           </div>
         </div>
@@ -356,18 +364,14 @@
     </Teleport>
 
     <!-- Toast Notification -->
-    <div
-      v-if="toastText"
-      class="fixed bottom-6 right-6 z-50 bg-[#212121] text-white px-5 py-3 rounded-full shadow-lg text-xs font-medium"
-    >
-      {{ toastText }}
-    </div>
+    <ToastNotification :message="toastText" />
   </AdminLayout>
 </template>
 
 <script setup>
-import { ref, computed } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import AdminLayout from '../../components/admin/AdminLayout.vue';
+import ToastNotification from '../../components/common/ToastNotification.vue';
 import {
   Eye,
   EyeOff,
@@ -377,188 +381,14 @@ import {
   Star,
   Trash2,
   TriangleAlert,
-} from 'lucide-vue-next';
-import { CATALOG_SNEAKERS } from '../../data/sneakers';
-import { loadOrders } from '../../data/orders';
+} from '../../icons';
+import api from '../../services/api';
 
-const STORAGE_KEY = 'stepora_admin_reviews';
+const loading = ref(true);
+const deletingReview = ref(false);
 
-function productMeta(id, fallbackName) {
-  const found = CATALOG_SNEAKERS.find((p) => p.id === id) || CATALOG_SNEAKERS[0];
-  return {
-    name: found?.name || fallbackName,
-    image: found?.variants?.[0]?.image || '',
-  };
-}
-
-function buildDefaultReviews() {
-  const p101 = productMeta(101, "WOMEN'S CANVAS CRUISER SLIP ON");
-  const p102 = productMeta(102, "MEN'S AERO CRUISER SLIP ON");
-  const p104 = productMeta(104, 'AIR ZOOM PEGASUS 41 ROAD RUNNER');
-  const p105 = productMeta(105, 'NEW BALANCE 990V6 HERITAGE SUEDE');
-  const p108 = productMeta(108, 'CONVERSE CHUCK 70 HIGH ORGANIC');
-
-  return [
-    {
-      id: 'rev-1',
-      product_id: 104,
-      product_name: p104.name,
-      product_image: p104.image,
-      variant_label: 'Crimson Pulse • EU 42',
-      order_code: 'SNK-20261125-5109',
-      author_name: 'Raka Pratama',
-      rating: 5,
-      fit_feedback: 'true_to_size',
-      comment:
-        'Bantalannya empuk banget dipakai jalan seharian di kantor maupun commute. Ukuran EU 42 pas sesuai standar sepatu lari biasanya, sirkulasi udara di bagian upper juga adem.',
-      photo_url: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=600&auto=format&fit=crop&q=80',
-      created_label: '26 Nov 2026',
-      is_visible: true,
-      moderation_note: '',
-    },
-    {
-      id: 'rev-2',
-      product_id: 101,
-      product_name: p101.name,
-      product_image: p101.image,
-      variant_label: 'Warm White • EU 38',
-      order_code: 'SNK-20261120-4012',
-      author_name: 'Nadia Kusuma',
-      rating: 5,
-      fit_feedback: 'true_to_size',
-      comment:
-        'Warnanya persis kayak di foto studio, clean dan gampang di-mix sama outfit kasual. Tanpa kaos kaki pun bagian collar dalamnya lembut dan nggak bikin lecet.',
-      created_label: '22 Nov 2026',
-      is_visible: true,
-      moderation_note: '',
-    },
-    {
-      id: 'rev-3',
-      product_id: 102,
-      product_name: p102.name,
-      product_image: p102.image,
-      variant_label: 'Blizzard • EU 43 (Wide Fit)',
-      order_code: 'SNK-20261118-3392',
-      author_name: 'Dimas Wahyudi',
-      rating: 4,
-      fit_feedback: 'too_small',
-      comment:
-        'Buat yang telapak kakinya agak lebar sangat disarankan pilih tipe Wide Fit atau naik 1 ukuran. Setelah pakai tipe Wide langsung nyaman banget buat dipakai jalan jauh.',
-      created_label: '19 Nov 2026',
-      is_visible: true,
-      moderation_note: '',
-    },
-    {
-      id: 'rev-4',
-      product_id: 105,
-      product_name: p105.name,
-      product_image: p105.image,
-      variant_label: 'Castlerock Grey • EU 41',
-      order_code: 'SNK-20261115-2180',
-      author_name: 'Salsa Maharani',
-      rating: 5,
-      fit_feedback: 'true_to_size',
-      comment:
-        'Material suede-nya terasa solid dan premium. Pengiriman express sampai besok paginya dalam kondisi box mulus tanpa penyok.',
-      created_label: '16 Nov 2026',
-      is_visible: true,
-      moderation_note: '',
-    },
-    {
-      id: 'rev-5',
-      product_id: 108,
-      product_name: p108.name,
-      product_image: p108.image,
-      variant_label: 'Parchment • EU 39',
-      order_code: 'SNK-20261110-1904',
-      author_name: 'Clarissa Putri',
-      rating: 4,
-      fit_feedback: 'too_large',
-      comment:
-        'Siluet high-top klasik Chuck 70 memang agak panjang di bagian toe box, masih aman banget kalau pakai kaos kaki tebal.',
-      created_label: '12 Nov 2026',
-      is_visible: true,
-      moderation_note: '',
-    },
-    {
-      id: 'rev-6',
-      product_id: 102,
-      product_name: p102.name,
-      product_image: p102.image,
-      variant_label: 'Obsidian Black • EU 42',
-      order_code: 'SNK-20261108-1144',
-      author_name: 'Bima Aditya',
-      rating: 1,
-      fit_feedback: 'true_to_size',
-      comment:
-        'PROMO MURAH KLIK LINK BIT.LY/TOKO-PALSU DISKON 90% SEKARANG JUGA!!!',
-      created_label: '09 Nov 2026',
-      is_visible: false,
-      moderation_note: 'Disembunyikan otomatis karena terindikasi tautan spam/promosi eksternal.',
-    },
-  ];
-}
-
-function mergeOrderReviews(existingList, orders) {
-  const seenIds = new Set(existingList.map((r) => r.id));
-  const merged = [...existingList];
-
-  orders.forEach((order) => {
-    (order.items || []).forEach((item, idx) => {
-      if (!item.review) {
-        return;
-      }
-      const reviewId = `order-${order.order_code}-${idx}`;
-      if (seenIds.has(reviewId)) {
-        return;
-      }
-      seenIds.add(reviewId);
-      merged.unshift({
-        id: reviewId,
-        product_id: item.product_id,
-        product_name: item.product_name_snapshot,
-        product_image: item.image,
-        variant_label: `${item.variant_snapshot?.color || '-'} • EU ${item.variant_snapshot?.size || '-'}`,
-        order_code: order.order_code,
-        author_name: order.address_snapshot?.recipient_name || 'Customer',
-        rating: Number(item.review.rating) || 5,
-        fit_feedback: item.review.fit_feedback || 'true_to_size',
-        comment: item.review.comment || '',
-        photo_url: item.review.photo_url || null,
-        created_label: order.created_label || 'Baru saja',
-        is_visible: true,
-        moderation_note: '',
-      });
-    });
-  });
-
-  return merged;
-}
-
-const orders = loadOrders();
-
-function loadInitialReviews() {
-  let base = [];
-  try {
-    const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
-    if (Array.isArray(raw) && raw.length > 0) {
-      base = raw;
-    }
-  } catch {
-    base = [];
-  }
-  if (base.length === 0) {
-    base = buildDefaultReviews();
-  }
-  const merged = mergeOrderReviews(base, orders);
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
-  return merged;
-}
-
-const reviews = ref(loadInitialReviews());
-const pendingOrdersCount = computed(
-  () => orders.filter((o) => o.status === 'processing').length
-);
+const reviews = ref([]);
+const pendingOrdersCount = ref(0);
 
 const visibilityFilter = ref('all');
 const searchQuery = ref('');
@@ -568,8 +398,17 @@ const deleteTarget = ref(null);
 const toastText = ref('');
 let toastTimer = null;
 
-function persistReviews() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(reviews.value));
+async function fetchReviews() {
+  loading.value = true;
+  try {
+    const { data } = await api.get('/admin/reviews');
+    reviews.value = Array.isArray(data.data) ? data.data : [];
+    pendingOrdersCount.value = Number(data.pending_orders_count || 0);
+  } catch (err) {
+    showToast(err.response?.data?.message || 'Gagal memuat ulasan dari database.');
+  } finally {
+    loading.value = false;
+  }
 }
 
 const visibleCount = computed(() => reviews.value.filter((r) => r.is_visible).length);
@@ -648,37 +487,48 @@ function resetFilters() {
   fitFilter.value = 'all';
 }
 
-function resetDemoReviews() {
-  reviews.value = mergeOrderReviews(buildDefaultReviews(), orders);
-  persistReviews();
-  showToast('Daftar ulasan dikembalikan ke data demo awal.');
+async function refreshReviews() {
+  await fetchReviews();
+  showToast('Daftar ulasan berhasil disinkronkan dari database.');
 }
 
-function toggleVisibility(review) {
-  review.is_visible = !review.is_visible;
-  if (review.is_visible) {
-    review.moderation_note = '';
-    showToast(`Ulasan dari ${review.author_name} sekarang ditampilkan di halaman produk.`);
-  } else {
-    review.moderation_note = 'Disembunyikan oleh administrator.';
-    showToast(`Ulasan dari ${review.author_name} disembunyikan.`);
+async function toggleVisibility(review) {
+  try {
+    const { data } = await api.patch(`/admin/reviews/${review.id}/toggle-visibility`);
+    const updated = data.review;
+    const idx = reviews.value.findIndex((r) => r.id === review.id);
+    if (idx !== -1 && updated) {
+      reviews.value[idx] = updated;
+    } else {
+      review.is_visible = !review.is_visible;
+    }
+    showToast(data.message || 'Visibilitas ulasan diperbarui.');
+  } catch (err) {
+    showToast(err.response?.data?.message || 'Gagal mengubah visibilitas ulasan.');
   }
-  persistReviews();
 }
 
 function confirmDelete(review) {
   deleteTarget.value = review;
 }
 
-function executeDelete() {
-  if (!deleteTarget.value) {
+async function executeDelete() {
+  if (!deleteTarget.value || deletingReview.value) {
     return;
   }
-  const author = deleteTarget.value.author_name;
-  reviews.value = reviews.value.filter((r) => r.id !== deleteTarget.value.id);
-  deleteTarget.value = null;
-  persistReviews();
-  showToast(`Ulasan dari ${author} telah dihapus.`);
+  deletingReview.value = true;
+  try {
+    const targetId = deleteTarget.value.id;
+    const author = deleteTarget.value.author_name;
+    const { data } = await api.delete(`/admin/reviews/${targetId}`);
+    reviews.value = reviews.value.filter((r) => r.id !== targetId);
+    deleteTarget.value = null;
+    showToast(data.message || `Ulasan dari ${author} telah dihapus.`);
+  } catch (err) {
+    showToast(err.response?.data?.message || 'Gagal menghapus ulasan.');
+  } finally {
+    deletingReview.value = false;
+  }
 }
 
 function showToast(msg) {
@@ -690,4 +540,8 @@ function showToast(msg) {
     toastText.value = '';
   }, 3000);
 }
+
+onMounted(() => {
+  fetchReviews();
+});
 </script>

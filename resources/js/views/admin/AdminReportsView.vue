@@ -19,11 +19,11 @@
         <button
           type="button"
           @click="exportCsv"
-          :disabled="filteredSales.length === 0"
+          :disabled="filteredSales.length === 0 || exportingCsv"
           class="inline-flex items-center gap-1.5 px-4 sm:px-5 py-2 rounded-full bg-[#212121] text-white text-[11px] font-bold tracking-[0.14em] uppercase hover:bg-neutral-800 disabled:opacity-40 transition-colors cursor-pointer shadow-xs"
         >
           <Download class="w-3.5 h-3.5" />
-          <span>Export CSV</span>
+          <span>{{ exportingCsv ? 'Mengekspor...' : 'Export CSV' }}</span>
         </button>
       </div>
     </template>
@@ -276,7 +276,13 @@
           </span>
         </div>
 
-        <div v-if="filteredSales.length === 0" class="py-16 px-6 text-center space-y-3">
+        <div v-if="loading && allCompletedSales.length === 0" class="py-16 px-6 text-center">
+          <p class="text-xs font-bold uppercase tracking-widest text-neutral-400">
+            Memuat laporan penjualan...
+          </p>
+        </div>
+
+        <div v-else-if="filteredSales.length === 0" class="py-16 px-6 text-center space-y-3">
           <p class="text-sm font-bold text-[#212121] uppercase">Tidak Ada Transaksi Selesai</p>
           <p class="text-xs text-neutral-500">Coba ubah rentang tanggal atau filter pencarian di atas.</p>
           <button
@@ -366,162 +372,22 @@
     </div>
 
     <!-- Feedback Toast -->
-    <div
-      v-if="toastText"
-      class="fixed bottom-6 right-6 z-50 bg-[#212121] text-white px-5 py-3 rounded-full shadow-lg text-xs font-medium"
-    >
-      {{ toastText }}
-    </div>
+    <ToastNotification :message="toastText" />
   </AdminLayout>
 </template>
 
 <script setup>
-import { ref, computed } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import AdminLayout from '../../components/admin/AdminLayout.vue';
-import { ChartColumn, Download, Printer, Search } from 'lucide-vue-next';
-import { CATALOG_SNEAKERS } from '../../data/sneakers';
-import { loadOrders } from '../../data/orders';
+import ToastNotification from '../../components/common/ToastNotification.vue';
+import { ChartColumn, Download, Printer, Search } from '../../icons';
 import { formatRupiah } from '../../utils/formatters';
+import api from '../../services/api';
 
-const HISTORICAL_COMPLETED_SALES = [
-  {
-    order_code: 'SNK-20261127-7104',
-    date_iso: '2026-11-27',
-    date_label: '27 Nov 2026',
-    customer_name: 'Salsa Maharani',
-    brand: 'Nike',
-    product_summary: 'AIR ZOOM PEGASUS 41 ROAD RUNNER',
-    items_qty: 2,
-    payment_method: 'QRIS',
-    subtotal: 4198000,
-    discount_amount: 150000,
-    shipping_cost: 0,
-    total_price: 4048000,
-  },
-  {
-    order_code: 'SNK-20261124-6620',
-    date_iso: '2026-11-24',
-    date_label: '24 Nov 2026',
-    customer_name: 'Nadia Kusuma',
-    brand: 'New Balance',
-    product_summary: 'NEW BALANCE 990V6 HERITAGE SUEDE',
-    items_qty: 1,
-    payment_method: 'Virtual Account Mandiri',
-    subtotal: 2899000,
-    discount_amount: 250000,
-    shipping_cost: 0,
-    total_price: 2649000,
-  },
-  {
-    order_code: 'SNK-20261121-5501',
-    date_iso: '2026-11-21',
-    date_label: '21 Nov 2026',
-    customer_name: 'Dimas Wahyudi',
-    brand: 'Adidas',
-    product_summary: 'ULTRABOOST LIGHT KNIT RUNNER',
-    items_qty: 1,
-    payment_method: 'QRIS',
-    subtotal: 2499000,
-    discount_amount: 50000,
-    shipping_cost: 0,
-    total_price: 2449000,
-  },
-  {
-    order_code: 'SNK-20261115-4418',
-    date_iso: '2026-11-15',
-    date_label: '15 Nov 2026',
-    customer_name: 'Clarissa Putri',
-    brand: 'Asics',
-    product_summary: 'ASICS GEL-KAYANO 14 RETRO MESH',
-    items_qty: 1,
-    payment_method: 'Virtual Account BNI',
-    subtotal: 2199000,
-    discount_amount: 0,
-    shipping_cost: 45000,
-    total_price: 2244000,
-  },
-  {
-    order_code: 'SNK-20261110-3902',
-    date_iso: '2026-11-10',
-    date_label: '10 Nov 2026',
-    customer_name: 'Raka Pratama',
-    brand: 'Converse',
-    product_summary: 'CONVERSE CHUCK 70 HIGH ORGANIC',
-    items_qty: 2,
-    payment_method: 'QRIS',
-    subtotal: 2398000,
-    discount_amount: 150000,
-    shipping_cost: 0,
-    total_price: 2248000,
-  },
-  {
-    order_code: 'SNK-20261104-2811',
-    date_iso: '2026-11-04',
-    date_label: '04 Nov 2026',
-    customer_name: 'Salsa Maharani',
-    brand: 'Stepora',
-    product_summary: "WOMEN'S CANVAS CRUISER SLIP ON",
-    items_qty: 2,
-    payment_method: 'Virtual Account BRI',
-    subtotal: 2398000,
-    discount_amount: 100000,
-    shipping_cost: 25000,
-    total_price: 2323000,
-  },
-];
-
-function inferBrand(firstItem) {
-  const catalogMatch = CATALOG_SNEAKERS.find((p) => p.id === firstItem?.product_id);
-  if (catalogMatch) {
-    return catalogMatch.brand;
-  }
-  const name = String(firstItem?.product_name_snapshot || '').toLowerCase();
-  if (name.includes('nike') || name.includes('pegasus')) return 'Nike';
-  if (name.includes('adidas') || name.includes('ultraboost')) return 'Adidas';
-  if (name.includes('balance')) return 'New Balance';
-  if (name.includes('asics')) return 'Asics';
-  if (name.includes('converse') || name.includes('chuck')) return 'Converse';
-  return 'Stepora';
-}
-
-const orders = loadOrders();
-const pendingOrdersCount = computed(
-  () => orders.filter((o) => o.status === 'processing').length
-);
-
-const allCompletedSales = computed(() => {
-  const fromLive = orders
-    .filter((o) => o.status === 'completed')
-    .map((o) => {
-      const firstItem = o.items?.[0];
-      const qty = (o.items || []).reduce((sum, item) => sum + (Number(item.quantity) || 1), 0);
-      const dateIso = String(o.created_at || new Date().toISOString()).slice(0, 10);
-      return {
-        order_code: o.order_code,
-        date_iso: dateIso,
-        date_label: o.created_label || dateIso,
-        customer_name: o.address_snapshot?.recipient_name || 'Customer',
-        brand: inferBrand(firstItem),
-        product_summary: firstItem?.product_name_snapshot || '-',
-        items_qty: qty,
-        payment_method: o.payment_method || 'QRIS',
-        subtotal: Number(o.subtotal) || 0,
-        discount_amount: Number(o.discount_amount) || 0,
-        shipping_cost: Number(o.shipping_cost) || 0,
-        total_price: Number(o.total_price) || 0,
-      };
-    });
-
-  const seenCodes = new Set(fromLive.map((r) => r.order_code));
-  const combined = [...fromLive];
-  HISTORICAL_COMPLETED_SALES.forEach((row) => {
-    if (!seenCodes.has(row.order_code)) {
-      combined.push(row);
-    }
-  });
-
-  return combined.sort((a, b) => b.date_iso.localeCompare(a.date_iso));
-});
+const loading = ref(true);
+const exportingCsv = ref(false);
+const allCompletedSales = ref([]);
+const pendingOrdersCount = ref(0);
 
 // Filters
 const activePreset = ref('all');
@@ -532,6 +398,19 @@ const searchQuery = ref('');
 
 const toastText = ref('');
 let toastTimer = null;
+
+async function fetchReports() {
+  loading.value = true;
+  try {
+    const { data } = await api.get('/admin/reports');
+    allCompletedSales.value = Array.isArray(data.data) ? data.data : [];
+    pendingOrdersCount.value = Number(data.pending_orders_count || 0);
+  } catch (err) {
+    showToast(err.response?.data?.message || 'Gagal memuat laporan penjualan.');
+  } finally {
+    loading.value = false;
+  }
+}
 
 const datePresets = [
   { key: 'all', label: 'Semua' },
@@ -588,21 +467,22 @@ const filteredSales = computed(() =>
     if (dateTo.value && row.date_iso > dateTo.value) {
       return false;
     }
-    if (paymentFilter.value === 'qris' && !row.payment_method.toLowerCase().includes('qris')) {
+    if (paymentFilter.value === 'qris' && row.payment_type !== 'qris' && !String(row.payment_method || '').toLowerCase().includes('qris')) {
       return false;
     }
     if (
       paymentFilter.value === 'va' &&
-      !row.payment_method.toLowerCase().includes('virtual account')
+      row.payment_type !== 'va' &&
+      !String(row.payment_method || '').toLowerCase().includes('virtual account')
     ) {
       return false;
     }
     if (searchQuery.value) {
       const q = searchQuery.value.toLowerCase();
-      const matchCode = row.order_code.toLowerCase().includes(q);
-      const matchCust = row.customer_name.toLowerCase().includes(q);
-      const matchBrand = row.brand.toLowerCase().includes(q);
-      const matchProd = row.product_summary.toLowerCase().includes(q);
+      const matchCode = String(row.order_code || '').toLowerCase().includes(q);
+      const matchCust = String(row.customer_name || '').toLowerCase().includes(q);
+      const matchBrand = String(row.brand || '').toLowerCase().includes(q);
+      const matchProd = String(row.product_summary || '').toLowerCase().includes(q);
       if (!matchCode && !matchCust && !matchBrand && !matchProd) {
         return false;
       }
@@ -654,7 +534,7 @@ const paymentSplit = computed(() => {
   let vaTotal = 0;
 
   filteredSales.value.forEach((row) => {
-    if (row.payment_method.toLowerCase().includes('qris')) {
+    if (row.payment_type === 'qris' || String(row.payment_method || '').toLowerCase().includes('qris')) {
       qrisCount += 1;
       qrisTotal += row.total_price;
     } else {
@@ -678,61 +558,41 @@ function resetFilters() {
   searchQuery.value = '';
 }
 
-function csvCell(val) {
-  const str = String(val ?? '').replace(/"/g, '""');
-  return `"${str}"`;
-}
-
-function exportCsv() {
-  if (filteredSales.value.length === 0) {
+async function exportCsv() {
+  if (filteredSales.value.length === 0 || exportingCsv.value) {
     return;
   }
 
-  const headers = [
-    'Tanggal',
-    'Kode Order',
-    'Customer',
-    'Brand',
-    'Produk',
-    'Qty (Pasang)',
-    'Metode Pembayaran',
-    'Subtotal (Rp)',
-    'Diskon (Rp)',
-    'Ongkos Kirim (Rp)',
-    'Total Bersih (Rp)',
-  ];
+  exportingCsv.value = true;
+  try {
+    const params = {};
+    if (dateFrom.value) params.date_from = dateFrom.value;
+    if (dateTo.value) params.date_to = dateTo.value;
+    if (paymentFilter.value !== 'all') params.payment = paymentFilter.value;
+    if (searchQuery.value) params.search = searchQuery.value;
 
-  const rows = filteredSales.value.map((row) =>
-    [
-      row.date_iso,
-      row.order_code,
-      row.customer_name,
-      row.brand,
-      row.product_summary,
-      row.items_qty,
-      row.payment_method,
-      row.subtotal,
-      row.discount_amount,
-      row.shipping_cost,
-      row.total_price,
-    ]
-      .map(csvCell)
-      .join(',')
-  );
+    const response = await api.get('/admin/reports/export', {
+      params,
+      responseType: 'blob',
+    });
 
-  const csvContent = `\uFEFF${[headers.map(csvCell).join(','), ...rows].join('\r\n')}`;
-  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  const stamp = new Date().toISOString().slice(0, 10);
-  link.href = url;
-  link.setAttribute('download', `stepora-sales-report-${stamp}.csv`);
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+    const blob = new Blob([response.data], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    const stamp = new Date().toISOString().slice(0, 10);
+    link.href = url;
+    link.setAttribute('download', `stepora-sales-report-${stamp}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
 
-  showToast(`Export CSV berhasil (${filteredSales.value.length} transaksi selesai).`);
+    showToast(`Export CSV berhasil (${filteredSales.value.length} transaksi selesai).`);
+  } catch (err) {
+    showToast('Gagal mengekspor laporan CSV dari server.');
+  } finally {
+    exportingCsv.value = false;
+  }
 }
 
 function escapeHtml(val) {
@@ -828,4 +688,8 @@ function showToast(msg) {
     toastText.value = '';
   }, 3000);
 }
+
+onMounted(() => {
+  fetchReports();
+});
 </script>

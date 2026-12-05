@@ -125,7 +125,7 @@
                 Riwayat Pesanan Terkait
               </h3>
               <span class="text-[11px] text-neutral-400">
-                {{ userOrders.length }} transaksi tercatat di sesi ini
+                {{ userOrders.length }} transaksi tercatat
               </span>
             </div>
 
@@ -138,7 +138,7 @@
                 {{
                   user.role === 'admin'
                     ? 'Akun administrator pengelola toko.'
-                    : 'Belum ada transaksi terbaru yang cocok pada sesi lokal.'
+                    : 'Customer ini belum memiliki riwayat transaksi.'
                 }}
               </p>
             </div>
@@ -208,7 +208,7 @@
 
 <script setup>
 import { computed } from 'vue';
-import { Ban, CircleCheck, Lock, ShoppingBag, X } from 'lucide-vue-next';
+import { Ban, CircleCheck, Lock, ShoppingBag, X } from '../../icons';
 import { ORDER_STATUS_META } from '../../data/orders';
 import { formatRupiah } from '../../utils/formatters';
 

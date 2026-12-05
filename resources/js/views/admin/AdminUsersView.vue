@@ -135,11 +135,12 @@
             </button>
             <button
               type="button"
-              @click="resetDemoUsers"
-              class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#f5f4f0] hover:bg-[#eceae4] text-[11px] font-semibold text-neutral-600 hover:text-[#212121] transition-colors cursor-pointer"
+              :disabled="loading"
+              @click="refreshUsers"
+              class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#f5f4f0] hover:bg-[#eceae4] disabled:opacity-50 text-[11px] font-semibold text-neutral-600 hover:text-[#212121] transition-colors cursor-pointer"
             >
-              <RefreshCw class="w-3.5 h-3.5" />
-              <span>Reset Demo</span>
+              <RefreshCw class="w-3.5 h-3.5" :class="loading ? 'animate-spin' : ''" />
+              <span>Muat Ulang</span>
             </button>
           </div>
         </div>
@@ -147,7 +148,13 @@
 
       <!-- Users Table Card -->
       <section class="bg-white rounded-2xl border border-neutral-200/80 shadow-xs overflow-hidden">
-        <div v-if="filteredUsers.length === 0" class="py-16 px-6 text-center space-y-3">
+        <div v-if="loading && users.length === 0" class="py-16 px-6 text-center">
+          <p class="text-xs font-bold uppercase tracking-widest text-neutral-400">
+            Memuat daftar user...
+          </p>
+        </div>
+
+        <div v-else-if="filteredUsers.length === 0" class="py-16 px-6 text-center space-y-3">
           <p class="text-sm font-bold text-[#212121] uppercase">User Tidak Ditemukan</p>
           <p class="text-xs text-neutral-500">Ubah kata kunci pencarian atau filter status di atas.</p>
           <button
@@ -376,15 +383,22 @@
             </button>
             <button
               type="button"
+              :disabled="updatingStatus"
               @click="confirmToggleStatus"
-              class="px-5 py-2.5 rounded-full text-white text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer"
+              class="px-5 py-2.5 rounded-full text-white text-xs font-bold uppercase tracking-wider disabled:opacity-50 transition-colors cursor-pointer"
               :class="
                 statusPrompt.user.status === 'active'
                   ? 'bg-red-600 hover:bg-red-700'
                   : 'bg-emerald-700 hover:bg-emerald-800'
               "
             >
-              {{ statusPrompt.user.status === 'active' ? 'Ya, Suspend Akun' : 'Ya, Aktifkan' }}
+              {{
+                updatingStatus
+                  ? 'Memproses...'
+                  : statusPrompt.user.status === 'active'
+                    ? 'Ya, Suspend Akun'
+                    : 'Ya, Aktifkan'
+              }}
             </button>
           </div>
         </div>
@@ -392,19 +406,15 @@
     </Teleport>
 
     <!-- Toast Notification -->
-    <div
-      v-if="toastText"
-      class="fixed bottom-6 right-6 z-50 bg-[#212121] text-white px-5 py-3 rounded-full shadow-lg text-xs font-medium"
-    >
-      {{ toastText }}
-    </div>
+    <ToastNotification :message="toastText" />
   </AdminLayout>
 </template>
 
 <script setup>
-import { ref, computed } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import AdminLayout from '../../components/admin/AdminLayout.vue';
 import AdminUserDetailModal from '../../components/admin/AdminUserDetailModal.vue';
+import ToastNotification from '../../components/common/ToastNotification.vue';
 import {
   Ban,
   CircleCheck,
@@ -413,147 +423,15 @@ import {
   RefreshCw,
   Search,
   ShieldCheck,
-} from 'lucide-vue-next';
-import { loadOrders } from '../../data/orders';
+} from '../../icons';
 import { formatRupiah } from '../../utils/formatters';
+import api from '../../services/api';
 
-const STORAGE_KEY = 'stepora_admin_users';
+const loading = ref(true);
+const updatingStatus = ref(false);
 
-const DEFAULT_USERS = [
-  {
-    id: 1,
-    name: 'Raka Pratama',
-    email: 'raka.pratama@stepora.id',
-    phone: '0812-3456-7890',
-    role: 'user',
-    status: 'active',
-    city: 'Jakarta Selatan',
-    address_summary: 'Jl. Senopati Raya No. 45, Kebayoran Baru, DKI Jakarta',
-    joined_label: '12 Okt 2026',
-    last_active_label: 'Hari ini, 10:15',
-    baseline_orders: 3,
-    baseline_spent: 4297000,
-    baseline_completed: 2,
-    suspend_reason: null,
-  },
-  {
-    id: 2,
-    name: 'Nadia Kusuma',
-    email: 'nadia.kusuma@gmail.com',
-    phone: '0813-8899-1122',
-    role: 'user',
-    status: 'active',
-    city: 'Jakarta Selatan',
-    address_summary: 'Jl. Kemang Timur No. 18, Mampang Prapatan, DKI Jakarta',
-    joined_label: '19 Okt 2026',
-    last_active_label: 'Hari ini, 09:20',
-    baseline_orders: 2,
-    baseline_spent: 2698000,
-    baseline_completed: 2,
-    suspend_reason: null,
-  },
-  {
-    id: 3,
-    name: 'Dimas Wahyudi',
-    email: 'dimas.wahyudi@yahoo.com',
-    phone: '0817-4455-9900',
-    role: 'user',
-    status: 'active',
-    city: 'Bandung',
-    address_summary: 'Jl. Dago Pakar Barat No. 7, Coblong, Jawa Barat',
-    joined_label: '02 Nov 2026',
-    last_active_label: 'Kemarin, 16:45',
-    baseline_orders: 1,
-    baseline_spent: 1899000,
-    baseline_completed: 1,
-    suspend_reason: null,
-  },
-  {
-    id: 4,
-    name: 'Salsa Maharani',
-    email: 'salsa.maharani@gmail.com',
-    phone: '0821-7766-3311',
-    role: 'user',
-    status: 'active',
-    city: 'Surabaya',
-    address_summary: 'Jl. Darmo Permai Selatan No. 22, Dukuh Pakis, Jawa Timur',
-    joined_label: '09 Nov 2026',
-    last_active_label: '2 hari lalu',
-    baseline_orders: 4,
-    baseline_spent: 6150000,
-    baseline_completed: 4,
-    suspend_reason: null,
-  },
-  {
-    id: 5,
-    name: 'Bima Aditya',
-    email: 'bima.aditya@gmail.com',
-    phone: '0856-9911-2233',
-    role: 'user',
-    status: 'suspended',
-    city: 'Tangerang Selatan',
-    address_summary: 'Cluster The Zora BSD City Blok C8, Banten',
-    joined_label: '14 Nov 2026',
-    last_active_label: '24 Nov 2026',
-    baseline_orders: 2,
-    baseline_spent: 0,
-    baseline_completed: 0,
-    suspend_reason: 'Terindikasi melakukan checkout berulang tanpa penyelesaian pembayaran.',
-  },
-  {
-    id: 6,
-    name: 'Clarissa Putri',
-    email: 'clarissa.putri@outlook.com',
-    phone: '0811-2233-8899',
-    role: 'user',
-    status: 'active',
-    city: 'Yogyakarta',
-    address_summary: 'Jl. Palagan Tentara Pelajar KM 8, Sleman, DIY',
-    joined_label: '21 Nov 2026',
-    last_active_label: '3 hari lalu',
-    baseline_orders: 1,
-    baseline_spent: 1599000,
-    baseline_completed: 1,
-    suspend_reason: null,
-  },
-  {
-    id: 7,
-    name: 'Admin Stepora',
-    email: 'admin@stepora.id',
-    phone: '021-555-0192',
-    role: 'admin',
-    status: 'active',
-    city: 'Jakarta Selatan',
-    address_summary: 'Stepora Flagship Office, Kemang Raya No. 88',
-    joined_label: '01 Okt 2026',
-    last_active_label: 'Online sekarang',
-    baseline_orders: 0,
-    baseline_spent: 0,
-    baseline_completed: 0,
-    suspend_reason: null,
-  },
-];
-
-function loadInitialUsers() {
-  try {
-    const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
-    if (Array.isArray(raw) && raw.length > 0) {
-      return raw;
-    }
-  } catch {
-    // fallback to seed users
-  }
-  const seeded = DEFAULT_USERS.map((u) => ({ ...u }));
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(seeded));
-  return seeded;
-}
-
-const users = ref(loadInitialUsers());
-const allOrders = ref(loadOrders());
-
-const pendingOrdersCount = computed(
-  () => allOrders.value.filter((o) => o.status === 'processing').length
-);
+const users = ref([]);
+const pendingOrdersCount = ref(0);
 
 const statusFilter = ref('all');
 const roleFilter = ref('all');
@@ -565,31 +443,31 @@ const statusPrompt = ref(null);
 const toastText = ref('');
 let toastTimer = null;
 
-function persistUsers() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(users.value));
+async function fetchUsers() {
+  loading.value = true;
+  try {
+    const { data } = await api.get('/admin/users');
+    users.value = Array.isArray(data.data) ? data.data : [];
+    pendingOrdersCount.value = Number(data.pending_orders_count || 0);
+  } catch (err) {
+    showToast(err.response?.data?.message || 'Gagal memuat daftar user.');
+  } finally {
+    loading.value = false;
+  }
 }
 
 function getLiveOrdersForUser(user) {
-  const targetName = String(user?.name || '').trim().toLowerCase();
-  if (!targetName || user.role === 'admin') {
-    return [];
-  }
-  return allOrders.value.filter(
-    (o) => String(o.address_snapshot?.recipient_name || '').trim().toLowerCase() === targetName
-  );
+  return Array.isArray(user?.orders) ? user.orders : [];
 }
 
 function getUserStats(user) {
-  const liveOrders = getLiveOrdersForUser(user);
-  const validLive = liveOrders.filter((o) => o.status !== 'cancelled');
-  const liveSpent = validLive.reduce((sum, o) => sum + (Number(o.total_price) || 0), 0);
-  const liveCompleted = liveOrders.filter((o) => o.status === 'completed').length;
-
-  return {
-    orderCount: (Number(user.baseline_orders) || 0) + liveOrders.length,
-    totalSpent: (Number(user.baseline_spent) || 0) + liveSpent,
-    completedCount: (Number(user.baseline_completed) || 0) + liveCompleted,
-  };
+  return (
+    user?.stats || {
+      orderCount: 0,
+      totalSpent: 0,
+      completedCount: 0,
+    }
+  );
 }
 
 const selectedUser = computed(
@@ -635,8 +513,8 @@ const filteredUsers = computed(() =>
     }
     if (searchQuery.value) {
       const q = searchQuery.value.toLowerCase();
-      const matchName = u.name.toLowerCase().includes(q);
-      const matchEmail = u.email.toLowerCase().includes(q);
+      const matchName = String(u.name || '').toLowerCase().includes(q);
+      const matchEmail = String(u.email || '').toLowerCase().includes(q);
       const matchPhone = String(u.phone || '').toLowerCase().includes(q);
       if (!matchName && !matchEmail && !matchPhone) {
         return false;
@@ -666,10 +544,9 @@ function resetFilters() {
   searchQuery.value = '';
 }
 
-function resetDemoUsers() {
-  users.value = DEFAULT_USERS.map((u) => ({ ...u }));
-  persistUsers();
-  showToast('Daftar user dikembalikan ke data demo awal.');
+async function refreshUsers() {
+  await fetchUsers();
+  showToast('Daftar user berhasil disinkronkan dari database.');
 }
 
 function openDetailModal(user) {
@@ -687,29 +564,33 @@ function requestToggleStatus(user) {
   };
 }
 
-function confirmToggleStatus() {
-  if (!statusPrompt.value) {
+async function confirmToggleStatus() {
+  if (!statusPrompt.value || updatingStatus.value) {
     return;
   }
   const { user, reason } = statusPrompt.value;
-  const target = users.value.find((u) => u.id === user.id);
-  if (!target || target.role === 'admin') {
+  if (!user || user.role === 'admin') {
     statusPrompt.value = null;
     return;
   }
 
-  if (target.status === 'active') {
-    target.status = 'suspended';
-    target.suspend_reason = reason || 'Akun disuspend oleh administrator.';
-    showToast(`Akun "${target.name}" berhasil disuspend.`);
-  } else {
-    target.status = 'active';
-    target.suspend_reason = null;
-    showToast(`Akun "${target.name}" telah diaktifkan kembali.`);
+  updatingStatus.value = true;
+  try {
+    const { data } = await api.patch(`/admin/users/${user.id}/toggle-status`, {
+      reason: reason || null,
+    });
+    const updated = data.user;
+    const idx = users.value.findIndex((u) => u.id === user.id);
+    if (idx !== -1 && updated) {
+      users.value[idx] = updated;
+    }
+    statusPrompt.value = null;
+    showToast(data.message || 'Status akun berhasil diperbarui.');
+  } catch (err) {
+    showToast(err.response?.data?.message || 'Gagal mengubah status akun.');
+  } finally {
+    updatingStatus.value = false;
   }
-
-  persistUsers();
-  statusPrompt.value = null;
 }
 
 function showToast(msg) {
@@ -721,4 +602,8 @@ function showToast(msg) {
     toastText.value = '';
   }, 3000);
 }
+
+onMounted(() => {
+  fetchUsers();
+});
 </script>
