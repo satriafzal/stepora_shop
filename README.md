@@ -1,58 +1,108 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Stepora — Full-Stack Sneakers E-Commerce
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+**Stepora** adalah aplikasi e-commerce sneakers full-stack bergaya editorial modern yang dibangun dengan **Laravel 13 + Sanctum + SQLite** di sisi backend dan **Vue 3 + Vite + Tailwind CSS + Pinia** di sisi frontend.
 
-## About Laravel
+---
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+## Tech Stack
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+- **Backend:** Laravel 13, PHP 8.x, Laravel Sanctum 4 (Bearer Token Auth), SQLite (14 tabel relasional), Eloquent ORM
+- **Frontend:** Vue 3 (Composition API), Vue Router 4 (RBAC Guards), Pinia, Axios, Tailwind CSS, Motion-V, GSAP
+- **Testing:** PHPUnit Feature Tests (34 test cases, 407 assertions)
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+---
 
-## Learning Laravel
+## Fitur Utama
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+### 1. Autentikasi, Keamanan & RBAC
+- Registrasi customer baru, Login, Logout (dengan modal konfirmasi & pembersihan sesi), serta **Lupa Password & Reset Password** menggunakan kode OTP 6 digit (berlaku 15 menit via `password_reset_tokens`).
+- **Strict Role-Based Access Control (RBAC):**
+  - **Guest:** hanya mengakses landing page `/`, `/login`, `/register`, `/forgot-password`.
+  - **Customer (`role: user`):** akses penuh ke katalog, keranjang, checkout, pesanan, dan profil.
+  - **Admin (`role: admin`):** akses eksklusif ke seluruh panel `/admin/*`.
+- **Middleware `active`:** akun customer yang disuspend langsung di-revoke seluruh tokennya dan diblokir saat login/API call.
 
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+### 2. Storefront Customer
+- **Landing Page Editorial (`/`):** Hero Split Banner dinamis dari SQLite, Category Showcase, Brand Vault, dan Editorial Promo.
+- **Katalog & Pencarian (`/products`, `/brands`):** Filter multi-kriteria (brand, kategori, warna, ukuran EU yang hanya menampilkan stok > 0, rentang harga), sorting, search bar, pagination, dan koleksi New Arrivals / Wishlist.
+- **Detail Produk (`/products/:slug`):** Pemilihan tipe fit, warna (dengan sinkronisasi galeri foto), ukuran EU + indikator stok real-time, panduan ukuran (`Size Chart`), serta ulasan & foto dari pembeli terverifikasi.
+- **Wishlist, Keranjang & Checkout (`/cart`, `/checkout`):** Validasi voucher diskon (`percentage` / `fixed`) di server, pilih alamat pengiriman & kurir, serta pemotongan stok SKU secara **atomic**.
+- **Pembayaran QRIS & Virtual Account (`/payment/va/:code`, `/payment/success/:code`):** Countdown 5 menit otomatis; jika melewati batas waktu, pesanan otomatis batal dan stok + kuota voucher dikembalikan ke SQLite.
+- **Pesanan, Badge Notifikasi & Ulasan (`/orders`, `/orders/:code`):** Badge angka notifikasi real-time (`1 order = 1 notif`, auto-refresh saat tab fokus & polling 30 detik) ketika status pesanan diperbarui admin, serta form ulasan + upload foto asli setelah pesanan selesai.
+- **Profil & Buku Alamat (`/profile`):** Edit data profil, ganti password, dan CRUD multi-alamat pengiriman (termasuk alamat utama).
 
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
+### 3. Admin Panel (10 Halaman Full-Stack)
+- **Dashboard Analitik (`/admin`):** KPI live dari SQLite, grafik tren penjualan (`7 Hari`, `30 Hari`, `12 Bulan`), Top 5 produk terlaris, pesanan terbaru, dan **Low-Stock Alert (≤ 5)** dengan tombol cepat `+5 Stok`.
+- **Manajemen Produk & SKU Builder (`/admin/products`):** CRUD produk, upload foto galeri ke `/storage/products/`, **SKU Matrix Builder** (kombinasi tipe, warna, ukuran EU + bulk stock), Quick Preview Modal, arsip/aktifkan, dan hapus.
+- **Brands & Categories (`/admin/brands`):** CRUD master brand (termasuk upload logo ke `/storage/brands/`) & kategori dengan proteksi hapus relasional (`422`) jika masih digunakan produk.
+- **Manajemen Pesanan (`/admin/orders`):** Input nomor resi & kirim pesanan, selesaikan, batalkan (otomatis kembalikan stok & voucher), serta cetak Invoice / Label Resi.
+- **Voucher Promo (`/admin/vouchers`):** CRUD voucher diskon, batas maks diskon, min belanja, kuota, masa berlaku, dan toggle aktif/nonaktif (langsung sinkron ke checkout customer).
+- **Hero Banners (`/admin/banners`):** CRUD slide split-hero, upload gambar kiri/kanan ke `/storage/banners/`, ubah urutan slide (`reorder`), dan toggle aktif/nonaktif (langsung sinkron ke landing page `/`).
+- **Manajemen User (`/admin/users`):** Daftar user SQLite, statistik & riwayat transaksi per user, serta fitur **Suspend / Aktifkan Akun**.
+- **Moderasi Ulasan (`/admin/reviews`):** Tinjau ulasan & foto pembeli terverifikasi, sembunyikan/tampilkan (`is_visible`), atau hapus permanen (langsung sinkron ke detail produk).
+- **Laporan Penjualan (`/admin/reports`):** Rekap transaksi selesai berdasarkan rentang tanggal & metode pembayaran, breakdown omzet per brand, cetak laporan, dan **Export CSV** (UTF-8 BOM) langsung dari backend.
+- **Profil Admin & Pengaturan Toko (`/admin/profile`):** Edit profil admin, ganti password, dan pengaturan informasi toko/gudang.
 
-## Agentic Development
+---
 
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+## Cara Menjalankan di Lokal
 
+### Prasyarat
+- PHP 8.2+ & Composer
+- Node.js 18+ & npm
+- Ekstensi PHP `pdo_sqlite` & `fileinfo`
+
+### Instalasi
 ```bash
-composer require laravel/boost --dev
+# 1. Install dependensi backend & frontend
+composer install
+npm install
 
-php artisan boost:install
+# 2. Salin environment & generate app key
+cp .env.example .env
+php artisan key:generate
+
+# 3. Buat file database SQLite & jalankan migrasi + seeder awal
+touch database/database.sqlite
+php artisan migrate --seed
+
+# 4. Hubungkan storage publik untuk upload gambar
+php artisan storage:link
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+### Menjalankan Server Development
+Jalankan dua terminal terpisah:
 
-## Contributing
+```bash
+# Terminal 1 — Laravel API & Web Server (http://127.0.0.1:8000)
+php artisan serve
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+# Terminal 2 — Vite Dev Server (http://127.0.0.1:5173)
+npm run dev
+```
 
-## Code of Conduct
+Akses aplikasi melalui `http://127.0.0.1:8000`.
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+### Akun Admin Default (Hasil Seeder)
+- **Email:** `admin@stepora.id`
+- **Password:** `password123`
 
-## Security Vulnerabilities
+*(Untuk customer, silakan daftar akun baru langsung melalui halaman `/register`.)*
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+---
 
-## License
+## Menjalankan Automated Tests
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+Seluruh suite pengujian menggunakan SQLite `:memory:` sehingga aman dan tidak mengubah database lokal:
+
+```bash
+php artisan test
+```
+
+Suite mencakup:
+- `tests/Feature/AuthAndProfileApiTest.php`
+- `tests/Feature/CatalogWishlistCartApiTest.php`
+- `tests/Feature/CheckoutOrdersReviewsApiTest.php`
+- `tests/Feature/AdminCatalogAndDashboardApiTest.php`
+- `tests/Feature/AdminVouchersAndBannersApiTest.php`
+- `tests/Feature/AdminUsersReviewsReportsApiTest.php`
