@@ -29,6 +29,12 @@
 
         <!-- Body -->
         <form id="admin-voucher-form" @submit.prevent="handleSave" class="flex-1 overflow-y-auto p-6 space-y-5">
+          <div
+            v-if="errorMessage"
+            class="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs font-medium text-red-700"
+          >
+            {{ errorMessage }}
+          </div>
           <!-- Voucher Code -->
           <div class="space-y-1.5">
             <div class="flex items-center justify-between">
@@ -252,9 +258,10 @@
           <button
             type="submit"
             form="admin-voucher-form"
-            class="px-6 py-2.5 rounded-full bg-[#212121] text-white text-xs font-bold tracking-wider uppercase hover:bg-neutral-800 transition-colors cursor-pointer"
+            :disabled="saving"
+            class="px-6 py-2.5 rounded-full bg-[#212121] text-white text-xs font-bold tracking-wider uppercase hover:bg-neutral-800 disabled:opacity-50 transition-colors cursor-pointer"
           >
-            {{ isEditMode ? 'Simpan Perubahan' : 'Simpan Voucher' }}
+            {{ saving ? 'Menyimpan...' : isEditMode ? 'Simpan Perubahan' : 'Simpan Voucher' }}
           </button>
         </div>
       </div>
@@ -264,7 +271,7 @@
 
 <script setup>
 import { reactive, ref, computed, watch } from 'vue';
-import { TicketPercent, X } from 'lucide-vue-next';
+import { TicketPercent, X } from '../../icons';
 import { formatRupiah } from '../../utils/formatters';
 
 const props = defineProps({
@@ -279,6 +286,14 @@ const props = defineProps({
   existingCodes: {
     type: Array,
     default: () => [],
+  },
+  saving: {
+    type: Boolean,
+    default: false,
+  },
+  errorMessage: {
+    type: String,
+    default: '',
   },
 });
 
@@ -413,7 +428,7 @@ function handleSave() {
   }
 
   emit('save', {
-    id: form.id || Date.now(),
+    id: form.id,
     code: cleanCode,
     discount_type: form.discount_type,
     discount_value: Math.max(1, Number(form.discount_value) || 1),
@@ -428,7 +443,5 @@ function handleSave() {
     expired_at: form.expired_at,
     is_active: Boolean(form.is_active),
   });
-
-  closeModal();
 }
 </script>

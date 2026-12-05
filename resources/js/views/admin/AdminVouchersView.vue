@@ -146,11 +146,12 @@
             </button>
             <button
               type="button"
-              @click="resetDemoVouchers"
-              class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#f5f4f0] hover:bg-[#eceae4] text-[11px] font-semibold text-neutral-600 hover:text-[#212121] transition-colors cursor-pointer"
+              :disabled="loading"
+              @click="refreshVouchers"
+              class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#f5f4f0] hover:bg-[#eceae4] disabled:opacity-50 text-[11px] font-semibold text-neutral-600 hover:text-[#212121] transition-colors cursor-pointer"
             >
-              <RefreshCw class="w-3.5 h-3.5" />
-              <span>Reset Demo</span>
+              <RefreshCw class="w-3.5 h-3.5" :class="loading ? 'animate-spin' : ''" />
+              <span>Muat Ulang</span>
             </button>
           </div>
         </div>
@@ -158,7 +159,13 @@
 
       <!-- Vouchers Table Card -->
       <section class="bg-white rounded-2xl border border-neutral-200/80 shadow-xs overflow-hidden">
-        <div v-if="filteredVouchers.length === 0" class="py-16 px-6 text-center space-y-3">
+        <div v-if="loading && vouchers.length === 0" class="py-16 px-6 text-center">
+          <p class="text-xs font-bold uppercase tracking-widest text-neutral-400">
+            Memuat daftar voucher...
+          </p>
+        </div>
+
+        <div v-else-if="filteredVouchers.length === 0" class="py-16 px-6 text-center space-y-3">
           <p class="text-sm font-bold text-[#212121] uppercase">Voucher Tidak Ditemukan</p>
           <p class="text-xs text-neutral-500">Ubah filter status, kata kunci, atau buat voucher baru.</p>
           <button
@@ -311,6 +318,8 @@
       v-model="modalOpen"
       :voucher="editingVoucher"
       :existing-codes="vouchers.map((v) => v.code)"
+      :saving="savingVoucher"
+      :error-message="modalError"
       @save="handleSaveVoucher"
     />
 
@@ -350,10 +359,11 @@
             </button>
             <button
               type="button"
+              :disabled="deletingVoucher"
               @click="executeDelete"
-              class="px-5 py-2.5 rounded-full bg-red-600 text-white text-xs font-bold uppercase tracking-wider hover:bg-red-700 transition-colors cursor-pointer"
+              class="px-5 py-2.5 rounded-full bg-red-600 text-white text-xs font-bold uppercase tracking-wider hover:bg-red-700 disabled:opacity-50 transition-colors cursor-pointer"
             >
-              Ya, Hapus Voucher
+              {{ deletingVoucher ? 'Menghapus...' : 'Ya, Hapus Voucher' }}
             </button>
           </div>
         </div>
@@ -361,19 +371,15 @@
     </Teleport>
 
     <!-- Toast Notification -->
-    <div
-      v-if="toastText"
-      class="fixed bottom-6 right-6 z-50 bg-[#212121] text-white px-5 py-3 rounded-full shadow-lg text-xs font-medium"
-    >
-      {{ toastText }}
-    </div>
+    <ToastNotification :message="toastText" />
   </AdminLayout>
 </template>
 
 <script setup>
-import { ref, computed } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import AdminLayout from '../../components/admin/AdminLayout.vue';
 import AdminVoucherModal from '../../components/admin/AdminVoucherModal.vue';
+import ToastNotification from '../../components/common/ToastNotification.vue';
 import {
   Copy,
   Pencil,
@@ -384,14 +390,17 @@ import {
   Trash2,
   TriangleAlert,
 } from '../../icons';
-import { loadOrders } from '../../data/orders';
-import { getVoucherStatus, loadVouchers, saveVouchers } from '../../data/vouchers';
+import { getVoucherStatus } from '../../data/vouchers';
 import { formatRupiah } from '../../utils/formatters';
+import api from '../../services/api';
 
-const vouchers = ref(loadVouchers());
-const pendingOrdersCount = computed(
-  () => loadOrders().filter((o) => o.status === 'processing').length
-);
+const loading = ref(true);
+const savingVoucher = ref(false);
+const deletingVoucher = ref(false);
+const modalError = ref('');
+
+const vouchers = ref([]);
+const pendingOrdersCount = ref(0);
 
 const statusFilter = ref('all');
 const searchQuery = ref('');
@@ -403,8 +412,22 @@ const deleteTarget = ref(null);
 const toastText = ref('');
 let toastTimer = null;
 
-function persistVouchers() {
-  saveVouchers(vouchers.value);
+async function fetchVouchers() {
+  loading.value = true;
+  try {
+    const [vouchersRes, ordersRes] = await Promise.all([
+      api.get('/admin/vouchers'),
+      api.get('/admin/orders').catch(() => ({ data: { data: [] } })),
+    ]);
+
+    vouchers.value = Array.isArray(vouchersRes.data?.data) ? vouchersRes.data.data : [];
+    const ordersData = Array.isArray(ordersRes.data?.data) ? ordersRes.data.data : [];
+    pendingOrdersCount.value = ordersData.filter((o) => o.status === 'processing').length;
+  } catch (err) {
+    showToast(err.response?.data?.message || 'Gagal memuat daftar voucher.');
+  } finally {
+    loading.value = false;
+  }
 }
 
 function getComputedStatus(voucher) {
@@ -512,57 +535,89 @@ function resetFilters() {
   typeFilter.value = 'all';
 }
 
-function resetDemoVouchers() {
-  vouchers.value = buildDefaultVouchers();
-  persistVouchers();
-  showToast('Data voucher dikembalikan ke contoh awal.');
+async function refreshVouchers() {
+  await fetchVouchers();
+  showToast('Daftar voucher berhasil disinkronkan dari database.');
 }
 
 function openCreateModal() {
   editingVoucher.value = null;
+  modalError.value = '';
   modalOpen.value = true;
 }
 
 function openEditModal(voucher) {
   editingVoucher.value = voucher;
+  modalError.value = '';
   modalOpen.value = true;
 }
 
-function handleSaveVoucher(payload) {
-  const idx = vouchers.value.findIndex((v) => v.id === payload.id);
-  if (idx !== -1) {
-    vouchers.value[idx] = payload;
-    showToast(`Voucher "${payload.code}" berhasil diperbarui.`);
-  } else {
-    vouchers.value.unshift(payload);
-    showToast(`Voucher "${payload.code}" berhasil dibuat.`);
+async function handleSaveVoucher(payload) {
+  savingVoucher.value = true;
+  modalError.value = '';
+  try {
+    if (payload.id) {
+      const { data } = await api.put(`/admin/vouchers/${payload.id}`, payload);
+      const updated = data.voucher;
+      const idx = vouchers.value.findIndex((v) => v.id === updated.id);
+      if (idx !== -1) {
+        vouchers.value[idx] = updated;
+      }
+      showToast(data.message || `Voucher "${updated.code}" berhasil diperbarui.`);
+    } else {
+      const { data } = await api.post('/admin/vouchers', payload);
+      const created = data.voucher;
+      vouchers.value.unshift(created);
+      showToast(data.message || `Voucher "${created.code}" berhasil dibuat.`);
+    }
+    modalOpen.value = false;
+  } catch (err) {
+    const errors = err.response?.data?.errors;
+    const firstFieldError = errors ? Object.values(errors).flat()[0] : null;
+    modalError.value =
+      firstFieldError || err.response?.data?.message || 'Gagal menyimpan voucher.';
+  } finally {
+    savingVoucher.value = false;
   }
-  persistVouchers();
 }
 
-function toggleVoucherActive(voucher) {
-  voucher.is_active = !voucher.is_active;
-  persistVouchers();
-  showToast(
-    voucher.is_active
-      ? `Voucher "${voucher.code}" diaktifkan.`
-      : `Voucher "${voucher.code}" dinonaktifkan.`
-  );
+async function toggleVoucherActive(voucher) {
+  try {
+    const { data } = await api.patch(`/admin/vouchers/${voucher.id}/toggle-active`);
+    const updated = data.voucher;
+    const idx = vouchers.value.findIndex((v) => v.id === voucher.id);
+    if (idx !== -1 && updated) {
+      vouchers.value[idx] = updated;
+    } else {
+      voucher.is_active = !voucher.is_active;
+    }
+    showToast(data.message || 'Status voucher diperbarui.');
+  } catch (err) {
+    showToast(err.response?.data?.message || 'Gagal mengubah status voucher.');
+  }
 }
 
 function confirmDelete(voucher) {
   deleteTarget.value = voucher;
 }
 
-function executeDelete() {
-  if (!deleteTarget.value) {
+async function executeDelete() {
+  if (!deleteTarget.value || deletingVoucher.value) {
     return;
   }
-  const deletedCode = deleteTarget.value.code;
-  vouchers.value = vouchers.value.filter((v) => v.id !== deleteTarget.value.id);
-  deleteTarget.value = null;
-  persistVouchers();
-  showToast(`Voucher "${deletedCode}" telah dihapus.`);
+  deletingVoucher.value = true;
+  try {
+    const targetId = deleteTarget.value.id;
+    const deletedCode = deleteTarget.value.code;
+    const { data } = await api.delete(`/admin/vouchers/${targetId}`);
+    vouchers.value = vouchers.value.filter((v) => v.id !== targetId);
+    deleteTarget.value = null;
+    showToast(data.message || `Voucher "${deletedCode}" telah dihapus.`);
+  } catch (err) {
+    showToast(err.response?.data?.message || 'Gagal menghapus voucher.');
+  } finally {
+    deletingVoucher.value = false;
+  }
 }
 
 async function copyCode(code) {
@@ -583,4 +638,8 @@ function showToast(msg) {
     toastText.value = '';
   }, 3000);
 }
+
+onMounted(() => {
+  fetchVouchers();
+});
 </script>

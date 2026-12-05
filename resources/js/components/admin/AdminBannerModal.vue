@@ -29,6 +29,12 @@
 
         <!-- Body -->
         <form id="admin-banner-form" @submit.prevent="handleSave" class="flex-1 overflow-y-auto p-6 space-y-5">
+          <div
+            v-if="errorMessage"
+            class="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs font-medium text-red-700"
+          >
+            {{ errorMessage }}
+          </div>
           <!-- Live Mini Split-Hero Preview -->
           <div class="space-y-2">
             <div class="flex items-center justify-between">
@@ -192,7 +198,7 @@
               </div>
               <input
                 v-model.trim="form.leftImage"
-                type="url"
+                type="text"
                 required
                 placeholder="https://images.unsplash.com/..."
                 class="w-full px-3 py-2 rounded-xl bg-white border border-neutral-200 text-xs text-[#212121] focus:outline-none focus:border-[#212121]"
@@ -213,7 +219,7 @@
               </div>
               <input
                 v-model.trim="form.rightImage"
-                type="url"
+                type="text"
                 required
                 placeholder="https://images.unsplash.com/..."
                 class="w-full px-3 py-2 rounded-xl bg-white border border-neutral-200 text-xs text-[#212121] focus:outline-none focus:border-[#212121]"
@@ -234,9 +240,10 @@
           <button
             type="submit"
             form="admin-banner-form"
-            class="px-6 py-2.5 rounded-full bg-[#212121] text-white text-xs font-bold tracking-wider uppercase hover:bg-neutral-800 transition-colors cursor-pointer"
+            :disabled="saving"
+            class="px-6 py-2.5 rounded-full bg-[#212121] text-white text-xs font-bold tracking-wider uppercase hover:bg-neutral-800 disabled:opacity-50 transition-colors cursor-pointer"
           >
-            {{ isEditMode ? 'Simpan Perubahan' : 'Simpan Banner' }}
+            {{ saving ? 'Menyimpan...' : isEditMode ? 'Simpan Perubahan' : 'Simpan Banner' }}
           </button>
         </div>
       </div>
@@ -246,7 +253,7 @@
 
 <script setup>
 import { reactive, computed, watch } from 'vue';
-import { Upload, X } from 'lucide-vue-next';
+import { Upload, X } from '../../icons';
 
 const props = defineProps({
   modelValue: {
@@ -260,6 +267,14 @@ const props = defineProps({
   nextSortOrder: {
     type: Number,
     default: 1,
+  },
+  saving: {
+    type: Boolean,
+    default: false,
+  },
+  errorMessage: {
+    type: String,
+    default: '',
   },
 });
 
@@ -336,7 +351,7 @@ function handleSave() {
   }
 
   emit('save', {
-    id: form.id || Date.now(),
+    id: form.id,
     tag: form.tag.toUpperCase(),
     headline: form.headline,
     callout: form.callout,
@@ -346,7 +361,5 @@ function handleSave() {
     sort_order: Math.max(1, Number(form.sort_order) || 1),
     is_active: Boolean(form.is_active),
   });
-
-  closeModal();
 }
 </script>

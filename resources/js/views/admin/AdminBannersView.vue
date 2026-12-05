@@ -116,18 +116,25 @@
 
           <button
             type="button"
-            @click="handleReset"
-            class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#f5f4f0] hover:bg-[#eceae4] text-[11px] font-semibold text-neutral-600 hover:text-[#212121] transition-colors cursor-pointer shrink-0"
-            title="Kembalikan slide bawaan awal"
+            :disabled="loading"
+            @click="refreshBanners"
+            class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#f5f4f0] hover:bg-[#eceae4] disabled:opacity-50 text-[11px] font-semibold text-neutral-600 hover:text-[#212121] transition-colors cursor-pointer shrink-0"
+            title="Muat ulang daftar slide dari server"
           >
-            <RefreshCw class="w-3.5 h-3.5" />
-            <span>Reset Demo</span>
+            <RefreshCw class="w-3.5 h-3.5" :class="loading ? 'animate-spin' : ''" />
+            <span>Muat Ulang</span>
           </button>
         </div>
       </section>
 
       <!-- Visual Split-Banner Cards List -->
-      <section v-if="filteredBanners.length === 0" class="bg-white rounded-2xl border border-neutral-200/80 py-16 px-6 text-center space-y-2 shadow-xs">
+      <section v-if="loading && banners.length === 0" class="bg-white rounded-2xl border border-neutral-200/80 py-16 px-6 text-center shadow-xs">
+        <p class="text-xs font-bold uppercase tracking-widest text-neutral-400">
+          Memuat daftar hero banner...
+        </p>
+      </section>
+
+      <section v-else-if="filteredBanners.length === 0" class="bg-white rounded-2xl border border-neutral-200/80 py-16 px-6 text-center space-y-2 shadow-xs">
         <p class="text-sm font-bold text-[#212121] uppercase">Slide Banner Tidak Ditemukan</p>
         <p class="text-xs text-neutral-500">Ubah filter atau tambahkan slide hero banner baru.</p>
       </section>
@@ -257,6 +264,8 @@
       v-model="modalOpen"
       :banner="editingBanner"
       :next-sort-order="banners.length + 1"
+      :saving="savingBanner"
+      :error-message="modalError"
       @save="handleSaveBanner"
     />
 
@@ -296,10 +305,11 @@
             </button>
             <button
               type="button"
+              :disabled="deletingBanner"
               @click="executeDelete"
-              class="px-5 py-2.5 rounded-full bg-red-600 text-white text-xs font-bold uppercase tracking-wider hover:bg-red-700 transition-colors cursor-pointer"
+              class="px-5 py-2.5 rounded-full bg-red-600 text-white text-xs font-bold uppercase tracking-wider hover:bg-red-700 disabled:opacity-50 transition-colors cursor-pointer"
             >
-              Ya, Hapus Banner
+              {{ deletingBanner ? 'Menghapus...' : 'Ya, Hapus Banner' }}
             </button>
           </div>
         </div>
@@ -307,37 +317,34 @@
     </Teleport>
 
     <!-- Feedback Toast -->
-    <div
-      v-if="toastText"
-      class="fixed bottom-6 right-6 z-50 bg-[#212121] text-white px-5 py-3 rounded-full shadow-lg text-xs font-medium"
-    >
-      {{ toastText }}
-    </div>
+    <ToastNotification :message="toastText" />
   </AdminLayout>
 </template>
 
 <script setup>
-import { ref, computed } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import AdminLayout from '../../components/admin/AdminLayout.vue';
 import AdminBannerModal from '../../components/admin/AdminBannerModal.vue';
+import ToastNotification from '../../components/common/ToastNotification.vue';
 import {
   ArrowDown,
   ArrowUp,
-  ExternalLink,
   Pencil,
   Plus,
   RefreshCw,
   Search,
   Trash2,
   TriangleAlert,
-} from 'lucide-vue-next';
-import { loadHeroBanners, resetHeroBanners, saveHeroBanners } from '../../data/banners';
-import { loadOrders } from '../../data/orders';
+} from '../../icons';
+import api from '../../services/api';
 
-const banners = ref(loadHeroBanners());
-const pendingOrdersCount = computed(
-  () => loadOrders().filter((o) => o.status === 'processing').length
-);
+const loading = ref(true);
+const savingBanner = ref(false);
+const deletingBanner = ref(false);
+const modalError = ref('');
+
+const banners = ref([]);
+const pendingOrdersCount = ref(0);
 
 const statusFilter = ref('all');
 const searchQuery = ref('');
@@ -347,6 +354,24 @@ const deleteTarget = ref(null);
 
 const toastText = ref('');
 let toastTimer = null;
+
+async function fetchBanners() {
+  loading.value = true;
+  try {
+    const [bannersRes, ordersRes] = await Promise.all([
+      api.get('/admin/banners'),
+      api.get('/admin/orders').catch(() => ({ data: { data: [] } })),
+    ]);
+
+    banners.value = Array.isArray(bannersRes.data?.data) ? bannersRes.data.data : [];
+    const ordersData = Array.isArray(ordersRes.data?.data) ? ordersRes.data.data : [];
+    pendingOrdersCount.value = ordersData.filter((o) => o.status === 'processing').length;
+  } catch (err) {
+    showToast(err.response?.data?.message || 'Gagal memuat daftar banner.');
+  } finally {
+    loading.value = false;
+  }
+}
 
 const activeCount = computed(() => banners.value.filter((b) => b.is_active !== false).length);
 const inactiveCount = computed(() => banners.value.filter((b) => b.is_active === false).length);
@@ -388,28 +413,45 @@ function toggleQuickStatus(status) {
 
 function openCreateModal() {
   editingBanner.value = null;
+  modalError.value = '';
   modalOpen.value = true;
 }
 
 function openEditModal(banner) {
   editingBanner.value = banner;
+  modalError.value = '';
   modalOpen.value = true;
 }
 
-function handleSaveBanner(payload) {
-  const list = [...banners.value];
-  const idx = list.findIndex((b) => b.id === payload.id);
-  if (idx !== -1) {
-    list[idx] = payload;
-    showToast(`Slide "${payload.headline}" diperbarui & disinkronkan ke Homepage.`);
-  } else {
-    list.push(payload);
-    showToast(`Slide baru "${payload.headline}" ditambahkan ke Homepage.`);
+async function handleSaveBanner(payload) {
+  savingBanner.value = true;
+  modalError.value = '';
+  try {
+    if (payload.id) {
+      const { data } = await api.put(`/admin/banners/${payload.id}`, payload);
+      if (Array.isArray(data.data)) {
+        banners.value = data.data;
+      }
+      showToast(data.message || `Slide "${payload.headline}" diperbarui & disinkronkan ke Homepage.`);
+    } else {
+      const { data } = await api.post('/admin/banners', payload);
+      if (Array.isArray(data.data)) {
+        banners.value = data.data;
+      }
+      showToast(data.message || `Slide baru "${payload.headline}" ditambahkan ke Homepage.`);
+    }
+    modalOpen.value = false;
+  } catch (err) {
+    const errors = err.response?.data?.errors;
+    const firstFieldError = errors ? Object.values(errors).flat()[0] : null;
+    modalError.value =
+      firstFieldError || err.response?.data?.message || 'Gagal menyimpan hero banner.';
+  } finally {
+    savingBanner.value = false;
   }
-  banners.value = saveHeroBanners(list);
 }
 
-function moveOrder(id, delta) {
+async function moveOrder(id, delta) {
   const idx = banners.value.findIndex((b) => b.id === id);
   const swapIdx = idx + delta;
   if (idx === -1 || swapIdx < 0 || swapIdx >= banners.value.length) {
@@ -425,41 +467,65 @@ function moveOrder(id, delta) {
     item.sort_order = i + 1;
   });
 
-  banners.value = saveHeroBanners(list);
-  showToast('Urutan slide hero banner diperbarui.');
+  const previous = banners.value;
+  banners.value = list;
+
+  try {
+    const { data } = await api.post('/admin/banners/reorder', {
+      order: list.map((item) => item.id),
+    });
+    if (Array.isArray(data.data)) {
+      banners.value = data.data;
+    }
+    showToast(data.message || 'Urutan slide hero banner diperbarui.');
+  } catch (err) {
+    banners.value = previous;
+    showToast(err.response?.data?.message || 'Gagal mengubah urutan slide.');
+  }
 }
 
-function toggleActive(banner) {
-  const list = banners.value.map((item) =>
-    item.id === banner.id ? { ...item, is_active: item.is_active === false } : { ...item }
-  );
-  banners.value = saveHeroBanners(list);
-  const nextActive = banner.is_active === false;
-  showToast(
-    nextActive
-      ? `Slide "${banner.headline}" diaktifkan di Homepage.`
-      : `Slide "${banner.headline}" disembunyikan dari Homepage.`
-  );
+async function toggleActive(banner) {
+  try {
+    const { data } = await api.patch(`/admin/banners/${banner.id}/toggle-active`);
+    if (Array.isArray(data.data)) {
+      banners.value = data.data;
+    }
+    showToast(data.message || 'Status hero banner diperbarui.');
+  } catch (err) {
+    showToast(err.response?.data?.message || 'Gagal mengubah status banner.');
+  }
 }
 
 function confirmDelete(banner) {
   deleteTarget.value = banner;
 }
 
-function executeDelete() {
-  if (!deleteTarget.value) {
+async function executeDelete() {
+  if (!deleteTarget.value || deletingBanner.value) {
     return;
   }
-  const title = deleteTarget.value.headline;
-  const list = banners.value.filter((b) => b.id !== deleteTarget.value.id);
-  banners.value = saveHeroBanners(list);
-  deleteTarget.value = null;
-  showToast(`Slide "${title}" telah dihapus.`);
+  deletingBanner.value = true;
+  try {
+    const targetId = deleteTarget.value.id;
+    const title = deleteTarget.value.headline;
+    const { data } = await api.delete(`/admin/banners/${targetId}`);
+    if (Array.isArray(data.data)) {
+      banners.value = data.data;
+    } else {
+      banners.value = banners.value.filter((b) => b.id !== targetId);
+    }
+    deleteTarget.value = null;
+    showToast(data.message || `Slide "${title}" telah dihapus.`);
+  } catch (err) {
+    showToast(err.response?.data?.message || 'Gagal menghapus banner.');
+  } finally {
+    deletingBanner.value = false;
+  }
 }
 
-function handleReset() {
-  banners.value = resetHeroBanners();
-  showToast('Slide hero banner dikembalikan ke tampilan awal.');
+async function refreshBanners() {
+  await fetchBanners();
+  showToast('Daftar hero banner berhasil disinkronkan dari database.');
 }
 
 function showToast(msg) {
@@ -471,4 +537,8 @@ function showToast(msg) {
     toastText.value = '';
   }, 3000);
 }
+
+onMounted(() => {
+  fetchBanners();
+});
 </script>
