@@ -118,10 +118,13 @@ export const useAuthStore = defineStore('auth', {
             this.token = null;
             localStorage.removeItem('stepora_token');
             localStorage.removeItem('stepora_user');
+            localStorage.removeItem('stepora_addresses');
+            localStorage.removeItem('stepora_cart');
+            localStorage.removeItem('stepora_wishlist');
+            sessionStorage.removeItem('stepora_login_welcome');
         },
         async logout() {
             const currentToken = this.token;
-            this.clearSession();
             if (currentToken && currentToken !== 'dev_preview_token') {
                 try {
                     await api.post('/auth/logout', {}, {
@@ -131,6 +134,7 @@ export const useAuthStore = defineStore('auth', {
                     // ignore token revoke errors if already expired
                 }
             }
+            this.clearSession();
         },
     },
 });

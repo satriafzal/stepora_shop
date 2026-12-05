@@ -317,6 +317,13 @@
       </div>
     </div>
 
+    <!-- Logout Confirmation Modal -->
+    <LogoutConfirmModal
+      v-model="logoutModalOpen"
+      :loading="loggingOut"
+      @confirm="confirmLogout"
+    />
+
     <!-- Feedback Toast -->
     <div
       v-if="toastText"
@@ -331,7 +338,8 @@
 import { reactive, ref, computed } from 'vue';
 import { useRouter } from 'vue-router';
 import AdminLayout from '../../components/admin/AdminLayout.vue';
-import { Lock, LogOut, ShieldCheck, Trash2, Upload } from 'lucide-vue-next';
+import LogoutConfirmModal from '../../components/common/LogoutConfirmModal.vue';
+import { Lock, LogOut, ShieldCheck, Trash2, Upload } from '../../icons';
 import { useAuthStore } from '../../stores/auth';
 import { useAdminProfileStore } from '../../stores/adminProfile';
 import { loadOrders } from '../../data/orders';
@@ -414,9 +422,22 @@ function savePassword() {
   showToast('Password admin berhasil diperbarui.');
 }
 
-async function handleLogout() {
-  await authStore.logout();
-  router.push('/');
+const logoutModalOpen = ref(false);
+const loggingOut = ref(false);
+
+function handleLogout() {
+  logoutModalOpen.value = true;
+}
+
+async function confirmLogout() {
+  loggingOut.value = true;
+  try {
+    await authStore.logout();
+    logoutModalOpen.value = false;
+    router.replace('/');
+  } finally {
+    loggingOut.value = false;
+  }
 }
 
 function showToast(msg) {

@@ -61,6 +61,13 @@
       </div>
     </div>
 
+    <!-- Logout Confirmation Modal -->
+    <LogoutConfirmModal
+      v-model="logoutModalOpen"
+      :loading="loggingOut"
+      @confirm="confirmLogout"
+    />
+
     <!-- Simple Toast Notification -->
     <div
       v-if="toastText"
@@ -80,11 +87,14 @@ import api from '../services/api';
 import ProfileInfoCard from '../components/profile/ProfileInfoCard.vue';
 import ProfileSecurityCard from '../components/profile/ProfileSecurityCard.vue';
 import ProfileAddressManager from '../components/profile/ProfileAddressManager.vue';
+import LogoutConfirmModal from '../components/common/LogoutConfirmModal.vue';
 
 const router = useRouter();
 const authStore = useAuthStore();
 
 const addresses = ref([]);
+const logoutModalOpen = ref(false);
+const loggingOut = ref(false);
 const toastText = ref('');
 let toastTimer = null;
 
@@ -184,9 +194,19 @@ async function deleteAddress(id) {
   }
 }
 
-async function handleLogout() {
-  await authStore.logout();
-  router.push('/');
+function handleLogout() {
+  logoutModalOpen.value = true;
+}
+
+async function confirmLogout() {
+  loggingOut.value = true;
+  try {
+    await authStore.logout();
+    logoutModalOpen.value = false;
+    router.replace('/');
+  } finally {
+    loggingOut.value = false;
+  }
 }
 
 function showToast(msg) {

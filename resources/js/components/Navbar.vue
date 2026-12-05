@@ -262,7 +262,7 @@
               </div>
               <button
                 type="button"
-                @click="handleLogout(); mobileMenuOpen = false;"
+                @click="mobileMenuOpen = false; handleLogout();"
                 class="px-4 py-2 rounded-full bg-red-50 text-red-600 text-[11px] font-bold tracking-[0.12em] uppercase cursor-pointer"
               >
                 Sign Out
@@ -272,6 +272,12 @@
         </motion.div>
       </AnimatePresence>
     </header>
+
+    <LogoutConfirmModal
+      v-model="logoutModalOpen"
+      :loading="loggingOut"
+      @confirm="confirmLogout"
+    />
   </div>
 </template>
 
@@ -279,10 +285,11 @@
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { motion, AnimatePresence } from 'motion-v';
-import { ChevronRight, Heart, Search, ShoppingBag, User, LogOut, Menu, X } from 'lucide-vue-next';
+import { ChevronRight, Heart, Search, ShoppingBag, User, LogOut, Menu, X } from '../icons';
 import { useCartStore } from '../stores/cart';
 import { useAuthStore } from '../stores/auth';
 import { useWishlistStore } from '../stores/wishlist';
+import LogoutConfirmModal from './common/LogoutConfirmModal.vue';
 
 const router = useRouter();
 const route = useRoute();
@@ -445,10 +452,23 @@ function submitSearch() {
   searchQuery.value = '';
 }
 
+const logoutModalOpen = ref(false);
+const loggingOut = ref(false);
+
 function handleLogout() {
-  authStore.logout();
   accountMenuOpen.value = false;
-  router.push('/login');
+  logoutModalOpen.value = true;
+}
+
+async function confirmLogout() {
+  loggingOut.value = true;
+  try {
+    await authStore.logout();
+    logoutModalOpen.value = false;
+    router.replace('/');
+  } finally {
+    loggingOut.value = false;
+  }
 }
 
 onMounted(() => {

@@ -188,6 +188,13 @@
       </main>
     </div>
 
+    <!-- Logout Confirmation Modal -->
+    <LogoutConfirmModal
+      v-model="logoutModalOpen"
+      :loading="loggingOut"
+      @confirm="confirmLogout"
+    />
+
     <!-- Toast Notification for Unbuilt Sidebar Pages -->
     <div
       v-if="toastText"
@@ -203,7 +210,6 @@ import { ref, computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {
   ChartColumn,
-  ExternalLink,
   Image,
   LayoutDashboard,
   LogOut,
@@ -215,9 +221,10 @@ import {
   TicketPercent,
   Users,
   X,
-} from 'lucide-vue-next';
+} from '../../icons';
 import { useAuthStore } from '../../stores/auth';
 import { useAdminProfileStore } from '../../stores/adminProfile';
+import LogoutConfirmModal from '../common/LogoutConfirmModal.vue';
 
 defineProps({
   title: {
@@ -297,9 +304,22 @@ function handleMenuClick(item) {
   showToast(`Halaman ${item.label} belum dibuat.`);
 }
 
-async function handleLogout() {
-  await authStore.logout();
-  router.push('/');
+const logoutModalOpen = ref(false);
+const loggingOut = ref(false);
+
+function handleLogout() {
+  logoutModalOpen.value = true;
+}
+
+async function confirmLogout() {
+  loggingOut.value = true;
+  try {
+    await authStore.logout();
+    logoutModalOpen.value = false;
+    router.replace('/');
+  } finally {
+    loggingOut.value = false;
+  }
 }
 
 function showToast(msg) {
