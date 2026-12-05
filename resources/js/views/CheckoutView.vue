@@ -268,13 +268,17 @@
             <span class="text-xl font-bold text-[#212121]">{{ formatRupiah(grandTotal) }}</span>
           </div>
 
+          <div v-if="checkoutError" class="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-medium">
+            {{ checkoutError }}
+          </div>
+
           <button
             type="button"
-            :disabled="!activeAddress"
+            :disabled="!activeAddress || submittingOrder"
             @click="handlePayNow"
             class="w-full py-3.5 px-6 rounded-full bg-[#212121] text-white text-xs font-bold tracking-widest uppercase hover:bg-neutral-800 disabled:opacity-40 transition-colors cursor-pointer"
           >
-            Bayar Sekarang &mdash; {{ formatRupiah(grandTotal) }}
+            {{ submittingOrder ? 'Memproses Pesanan...' : `Bayar Sekarang — ${formatRupiah(grandTotal)}` }}
           </button>
         </div>
       </div>
@@ -285,22 +289,18 @@
       v-if="activeQrisOrder"
       :order="activeQrisOrder"
       @paid="handleQrisPaid"
-      @close="activeQrisOrder = null"
+      @close="handleQrisClosed"
     />
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, computed } from 'vue';
+import { ref, reactive, computed, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { ArrowLeft } from '../icons';
 import { useCartStore } from '../stores/cart';
-import { VA_BANKS, createPendingOrder } from '../data/orders';
-import {
-  calculateVoucherDiscount,
-  loadActiveVouchers,
-  validateVoucherCode,
-} from '../data/vouchers';
+import { VA_BANKS } from '../data/orders';
+import api from '../services/api';
 import { formatRupiah } from '../utils/formatters';
 import QrisPaymentModal from '../components/payment/QrisPaymentModal.vue';
 
@@ -311,25 +311,14 @@ const FREE_SHIPPING_THRESHOLD = 1500000;
 const checkoutItems = computed(() => cartStore.selectedItems);
 const subtotal = computed(() => cartStore.subtotal);
 
-// 1. Address Book
-const addresses = ref(
-  JSON.parse(localStorage.getItem('stepora_addresses') || 'null') || [
-    {
-      id: 1,
-      label: 'Rumah',
-      recipient_name: 'Raka Pratama',
-      phone: '0812-3456-7890',
-      address_line: 'Jl. Senopati Raya No. 45, Kebayoran Baru',
-      city: 'Jakarta Selatan',
-      province: 'DKI Jakarta',
-      postal_code: '12190',
-      is_default: true,
-    },
-  ]
-);
-
-const selectedAddressId = ref((addresses.value.find((a) => a.is_default) || addresses.value[0])?.id);
+// 1. Address Book (from SQLite API)
+const addresses = ref([]);
+const selectedAddressId = ref(null);
 const showNewAddressForm = ref(false);
+const savingAddress = ref(false);
+const checkoutError = ref('');
+const submittingOrder = ref(false);
+
 const newAddress = reactive({
   label: '',
   recipient_name: '',
@@ -341,18 +330,47 @@ const newAddress = reactive({
 });
 
 const activeAddress = computed(
-  () => addresses.value.find((a) => a.id === selectedAddressId.value) || addresses.value[0]
+  () => addresses.value.find((a) => a.id === selectedAddressId.value) || addresses.value[0] || null
 );
 
-function saveNewAddress() {
-  const created = { id: Date.now(), ...newAddress, is_default: addresses.value.length === 0 };
-  addresses.value.push(created);
-  localStorage.setItem('stepora_addresses', JSON.stringify(addresses.value));
-  selectedAddressId.value = created.id;
-  showNewAddressForm.value = false;
-  Object.keys(newAddress).forEach((key) => {
-    newAddress[key] = '';
-  });
+async function fetchAddresses() {
+  try {
+    const response = await api.get('/addresses');
+    addresses.value = response.data?.addresses || [];
+    if (addresses.value.length > 0) {
+      const def = addresses.value.find((a) => a.is_default) || addresses.value[0];
+      selectedAddressId.value = def.id;
+    } else {
+      showNewAddressForm.value = true;
+    }
+  } catch {
+    addresses.value = [];
+  }
+}
+
+async function saveNewAddress() {
+  savingAddress.value = true;
+  checkoutError.value = '';
+  try {
+    const response = await api.post('/addresses', {
+      ...newAddress,
+      is_default: addresses.value.length === 0,
+    });
+    const created = response.data?.address;
+    await fetchAddresses();
+    if (created?.id) {
+      selectedAddressId.value = created.id;
+    }
+    showNewAddressForm.value = false;
+    Object.keys(newAddress).forEach((key) => {
+      newAddress[key] = '';
+    });
+  } catch (err) {
+    checkoutError.value =
+      err.response?.data?.message || 'Gagal menyimpan alamat pengiriman.';
+  } finally {
+    savingAddress.value = false;
+  }
 }
 
 // 2. Courier
@@ -381,79 +399,114 @@ const selectedPaymentType = ref('qris');
 const selectedBankCode = ref('bca');
 const activeQrisOrder = ref(null);
 
-// 4. Vouchers (synced live with Admin Vouchers in localStorage)
-const availableVouchers = ref(loadActiveVouchers());
+// 4. Vouchers (validated live against SQLite API)
+const availableVouchers = ref([]);
 const voucherInput = ref('');
 const appliedVoucher = ref(null);
+const serverDiscountAmount = ref(0);
 const voucherMessage = ref('');
 
-function applyVoucherCode() {
-  availableVouchers.value = loadActiveVouchers();
-  const result = validateVoucherCode(voucherInput.value, subtotal.value, formatRupiah);
-  if (!result.valid) {
-    appliedVoucher.value = null;
-    voucherMessage.value = result.message;
+async function fetchActiveVouchers() {
+  try {
+    const response = await api.get('/vouchers/active');
+    availableVouchers.value = response.data?.data || [];
+  } catch {
+    availableVouchers.value = [];
+  }
+}
+
+async function applyVoucherCode() {
+  const code = voucherInput.value.trim().toUpperCase();
+  if (!code) {
     return;
   }
-  appliedVoucher.value = result.voucher;
-  voucherInput.value = result.voucher.code;
-  voucherMessage.value = result.message;
+  try {
+    const response = await api.post('/vouchers/validate', {
+      code,
+      subtotal: subtotal.value,
+    });
+    appliedVoucher.value = response.data?.voucher || null;
+    serverDiscountAmount.value = response.data?.discount_amount || 0;
+    voucherInput.value = appliedVoucher.value?.code || code;
+    voucherMessage.value = response.data?.message || `Voucher ${code} berhasil diterapkan!`;
+  } catch (err) {
+    appliedVoucher.value = null;
+    serverDiscountAmount.value = 0;
+    voucherMessage.value =
+      err.response?.data?.message || 'Kode voucher tidak valid atau tidak memenuhi syarat.';
+  }
 }
 
 function removeVoucher() {
   appliedVoucher.value = null;
+  serverDiscountAmount.value = 0;
   voucherInput.value = '';
   voucherMessage.value = '';
 }
 
-const discountAmount = computed(() =>
-  calculateVoucherDiscount(appliedVoucher.value, subtotal.value)
-);
+const discountAmount = computed(() => (appliedVoucher.value ? serverDiscountAmount.value : 0));
 
 const grandTotal = computed(() => Math.max(0, subtotal.value + shippingCost.value - discountAmount.value));
 
-// 5. Pay Now: create pending order, then open QRIS modal or go to VA page
-function handlePayNow() {
-  if (!activeAddress.value || checkoutItems.value.length === 0) {
+onMounted(async () => {
+  if (cartStore.items.length === 0) {
+    await cartStore.fetchCart();
+  }
+  await Promise.all([fetchAddresses(), fetchActiveVouchers()]);
+});
+
+// 5. Pay Now: create pending order in SQLite with atomic stock deduction
+async function handlePayNow() {
+  if (!activeAddress.value || checkoutItems.value.length === 0 || submittingOrder.value) {
     return;
   }
 
-  const order = createPendingOrder({
-    address: activeAddress.value,
-    items: checkoutItems.value.map((item) => ({
-      product_id: item.id,
-      slug: item.slug,
-      cart_key: `${item.id}-${item.size}-${item.color}`,
-      product_name_snapshot: item.name,
-      variant_snapshot: { color: item.color, size: item.size, sku: item.sku || `SNK-${item.id}-${item.size}` },
-      image: item.image,
-      unit_price: item.price,
-      quantity: item.quantity,
-      line_total: item.price * item.quantity,
-      review: null,
-    })),
-    subtotal: subtotal.value,
-    shippingCost: shippingCost.value,
-    discountAmount: discountAmount.value,
-    totalPrice: grandTotal.value,
-    voucherCode: appliedVoucher.value?.code || null,
-    courierName: activeCourier.value.name,
-    paymentType: selectedPaymentType.value,
-    bankCode: selectedBankCode.value,
-  });
+  submittingOrder.value = true;
+  checkoutError.value = '';
 
-  if (selectedPaymentType.value === 'qris') {
-    activeQrisOrder.value = order;
-    return;
+  try {
+    const response = await api.post('/orders', {
+      address_id: activeAddress.value.id,
+      cart_item_ids: checkoutItems.value.map((item) => item.cart_item_id),
+      courier_id: selectedCourierId.value,
+      payment_type: selectedPaymentType.value,
+      bank_code: selectedPaymentType.value === 'va' ? selectedBankCode.value : null,
+      voucher_code: appliedVoucher.value?.code || null,
+    });
+
+    const order = response.data?.order;
+    await cartStore.fetchCart();
+
+    if (selectedPaymentType.value === 'qris') {
+      activeQrisOrder.value = order;
+      return;
+    }
+
+    router.push(`/payment/va/${order.order_code}`);
+  } catch (err) {
+    const firstFieldError = err.response?.data?.errors
+      ? Object.values(err.response.data.errors).flat()[0]
+      : null;
+    checkoutError.value =
+      firstFieldError ||
+      err.response?.data?.message ||
+      'Gagal membuat pesanan. Silakan periksa stok dan coba lagi.';
+  } finally {
+    submittingOrder.value = false;
   }
-
-  router.push(`/payment/va/${order.order_code}`);
 }
 
 function handleQrisPaid(order) {
-  cartStore.removeByKeys(order.items.map((item) => item.cart_key));
   activeQrisOrder.value = null;
   router.push(`/payment/success/${order.order_code}`);
+}
+
+function handleQrisClosed() {
+  const code = activeQrisOrder.value?.order_code;
+  activeQrisOrder.value = null;
+  if (code) {
+    router.push(`/orders/${code}`);
+  }
 }
 </script>
 

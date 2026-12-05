@@ -28,6 +28,7 @@ class Order extends Model
         'payment_due_at',
         'paid_at',
         'status',
+        'has_unread_update',
         'cancel_reason',
     ];
 
@@ -41,6 +42,7 @@ class Order extends Model
             'total_price' => 'integer',
             'payment_due_at' => 'datetime',
             'paid_at' => 'datetime',
+            'has_unread_update' => 'boolean',
         ];
     }
 

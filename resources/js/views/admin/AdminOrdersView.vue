@@ -335,33 +335,25 @@
     />
 
     <!-- Toast Feedback -->
-    <div
-      v-if="toastText"
-      class="fixed bottom-6 right-6 z-50 bg-[#212121] text-white px-5 py-3 rounded-full shadow-lg text-xs font-medium"
-    >
-      {{ toastText }}
-    </div>
+    <ToastNotification :message="toastText" />
   </AdminLayout>
 </template>
 
 <script setup>
-import { ref, computed } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import { useRoute } from 'vue-router';
 import AdminLayout from '../../components/admin/AdminLayout.vue';
 import AdminOrderDetailModal from '../../components/admin/AdminOrderDetailModal.vue';
 import AdminOrderPrintModal from '../../components/admin/AdminOrderPrintModal.vue';
+import ToastNotification from '../../components/common/ToastNotification.vue';
 import { Eye, FileText, Printer, RefreshCw, Search, Truck } from '../../icons';
-import {
-  ORDER_STATUS_META,
-  cancelOrderByAdmin,
-  loadOrders,
-  markOrderCompleted,
-  shipOrderByAdmin,
-} from '../../data/orders';
+import { ORDER_STATUS_META } from '../../data/orders';
+import api from '../../services/api';
 import { formatRupiah } from '../../utils/formatters';
 
 const route = useRoute();
-const orders = ref(loadOrders());
+const orders = ref([]);
+const isLoading = ref(true);
 
 // Filters (supports deep-linking from Admin Dashboard)
 const validStatuses = ['all', 'pending_payment', 'processing', 'shipped', 'completed', 'cancelled'];
@@ -384,9 +376,21 @@ const printDocType = ref('invoice');
 const toastText = ref('');
 let toastTimer = null;
 
-function refreshOrders() {
-  orders.value = loadOrders();
+async function refreshOrders() {
+  isLoading.value = true;
+  try {
+    const response = await api.get('/admin/orders');
+    orders.value = response.data?.data || [];
+  } catch {
+    showToast('Gagal memuat daftar pesanan dari server.');
+  } finally {
+    isLoading.value = false;
+  }
 }
+
+onMounted(() => {
+  refreshOrders();
+});
 
 const selectedOrder = computed(
   () => orders.value.find((o) => o.order_code === selectedOrderCode.value) || null
@@ -472,9 +476,9 @@ function resetFilters() {
   dateTo.value = '';
 }
 
-function resetDemoOrders() {
-  refreshOrders();
-  showToast('Daftar pesanan diperbarui.');
+async function resetDemoOrders() {
+  await refreshOrders();
+  showToast('Daftar pesanan diperbarui dari database.');
 }
 
 function statusMeta(status) {
@@ -496,24 +500,40 @@ function openPrintModal({ order, docType }) {
   printModalOpen.value = true;
 }
 
-function handleShipOrder({ orderCode, courierName, trackingNumber }) {
-  shipOrderByAdmin(orderCode, { courierName, trackingNumber });
-  refreshOrders();
-  showToast(`Resi ${trackingNumber} (${courierName}) disimpan. Status berubah ke Dikirim.`);
+async function handleShipOrder({ orderCode, courierName, trackingNumber }) {
+  try {
+    const response = await api.patch(`/admin/orders/${orderCode}/ship`, {
+      courier_name: courierName,
+      tracking_number: trackingNumber,
+    });
+    await refreshOrders();
+    showToast(
+      response.data?.message ||
+        `Resi ${trackingNumber} (${courierName}) disimpan. Status berubah ke Dikirim.`
+    );
+  } catch (err) {
+    showToast(err.response?.data?.message || 'Gagal menyimpan nomor resi.');
+  }
 }
 
-function handleCancelOrder({ orderCode, reason }) {
-  const { restoredUnits } = cancelOrderByAdmin(orderCode, reason);
-  refreshOrders();
-  showToast(
-    `Pesanan ${orderCode} dibatalkan (${restoredUnits} pasang stok varian dipulihkan).`
-  );
+async function handleCancelOrder({ orderCode, reason }) {
+  try {
+    const response = await api.patch(`/admin/orders/${orderCode}/cancel`, { reason });
+    await refreshOrders();
+    showToast(response.data?.message || `Pesanan ${orderCode} berhasil dibatalkan.`);
+  } catch (err) {
+    showToast(err.response?.data?.message || 'Gagal membatalkan pesanan.');
+  }
 }
 
-function handleCompleteOrder(orderCode) {
-  markOrderCompleted(orderCode);
-  refreshOrders();
-  showToast(`Pesanan ${orderCode} ditandai Selesai.`);
+async function handleCompleteOrder(orderCode) {
+  try {
+    const response = await api.patch(`/admin/orders/${orderCode}/complete`);
+    await refreshOrders();
+    showToast(response.data?.message || `Pesanan ${orderCode} ditandai Selesai.`);
+  } catch (err) {
+    showToast(err.response?.data?.message || 'Gagal menandai pesanan selesai.');
+  }
 }
 
 function showToast(msg) {

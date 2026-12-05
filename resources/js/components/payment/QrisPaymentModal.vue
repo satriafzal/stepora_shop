@@ -67,13 +67,14 @@
           Scan kode QR menggunakan GoPay, OVO, DANA, ShopeePay, atau aplikasi m-banking. Status akan otomatis berubah setelah pembayaran berhasil.
         </p>
 
-        <!-- NOTE [PAYMENT-GATEWAY]: Tombol simulasi ini diganti webhook payment gateway saat tahap backend -->
+        <!-- NOTE [PAYMENT-GATEWAY]: Tombol simulasi ini diganti webhook payment gateway saat integrasi produksi -->
         <button
           type="button"
+          :disabled="paying"
           @click="simulatePayment"
-          class="w-full py-3 rounded-full bg-[#212121] text-white text-xs font-bold tracking-widest uppercase hover:bg-neutral-800 transition-colors cursor-pointer"
+          class="w-full py-3 rounded-full bg-[#212121] text-white text-xs font-bold tracking-widest uppercase hover:bg-neutral-800 disabled:opacity-60 transition-colors cursor-pointer"
         >
-          Simulasi: Saya Sudah Bayar
+          {{ paying ? 'Memverifikasi Pembayaran...' : 'Simulasi: Saya Sudah Bayar' }}
         </button>
 
         <button
@@ -119,9 +120,10 @@
 
 <script setup>
 import { ref, computed, watch } from 'vue';
-import { X } from 'lucide-vue-next';
+import { X } from '../../icons';
 import { useCountdown } from '../../composables/useCountdown';
-import { PAYMENT_TIMEOUT_SECONDS, markOrderExpired, markOrderPaid } from '../../data/orders';
+import { PAYMENT_TIMEOUT_SECONDS } from '../../data/orders';
+import api from '../../services/api';
 
 const props = defineProps({
   order: {
@@ -134,6 +136,7 @@ const emit = defineEmits(['paid', 'close']);
 
 const QR_SIZE = 25;
 const currentStatus = ref(props.order.status);
+const paying = ref(false);
 
 const { formatted, remainingSeconds, isExpired } = useCountdown(() =>
   currentStatus.value === 'pending_payment' ? props.order.payment_expires_at : null
@@ -141,22 +144,35 @@ const { formatted, remainingSeconds, isExpired } = useCountdown(() =>
 
 watch(
   isExpired,
-  (expired) => {
+  async (expired) => {
     if (expired && currentStatus.value === 'pending_payment') {
-      markOrderExpired(props.order.order_code);
+      try {
+        await api.get(`/orders/${props.order.order_code}`);
+      } catch {
+        // ignore network error
+      }
       currentStatus.value = 'cancelled';
     }
   },
   { immediate: true }
 );
 
-function simulatePayment() {
-  const updated = markOrderPaid(props.order.order_code);
-  if (updated?.status === 'processing') {
-    emit('paid', updated);
-    return;
+async function simulatePayment() {
+  if (paying.value) return;
+  paying.value = true;
+  try {
+    const response = await api.post(`/orders/${props.order.order_code}/pay`);
+    const updated = response.data?.order;
+    if (updated?.status === 'processing') {
+      emit('paid', updated);
+      return;
+    }
+    currentStatus.value = 'cancelled';
+  } catch {
+    currentStatus.value = 'cancelled';
+  } finally {
+    paying.value = false;
   }
-  currentStatus.value = 'cancelled';
 }
 
 function hashString(value) {

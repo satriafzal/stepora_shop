@@ -52,9 +52,30 @@
       </button>
     </div>
 
+    <!-- Loading Skeleton -->
+    <div v-if="isLoading" class="space-y-4">
+      <div
+        v-for="n in 3"
+        :key="n"
+        class="bg-white rounded-2xl border border-neutral-200/80 p-6 space-y-4 shadow-sm animate-pulse"
+      >
+        <div class="flex justify-between">
+          <div class="h-4 w-40 bg-[#f5f4f0] rounded"></div>
+          <div class="h-5 w-24 bg-[#f5f4f0] rounded-full"></div>
+        </div>
+        <div class="flex items-center gap-4">
+          <div class="w-16 h-16 rounded-xl bg-[#f5f4f0]"></div>
+          <div class="space-y-2 flex-1">
+            <div class="h-4 w-1/2 bg-[#f5f4f0] rounded"></div>
+            <div class="h-3 w-1/3 bg-[#f5f4f0] rounded"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- Empty Filtered Orders State -->
     <div
-      v-if="filteredOrders.length === 0"
+      v-else-if="filteredOrders.length === 0"
       class="bg-white rounded-2xl border border-neutral-200/80 py-16 px-6 text-center space-y-3 shadow-sm"
     >
       <h2 class="text-base font-bold text-[#212121] uppercase">Tidak Ada Pesanan</h2>
@@ -68,12 +89,24 @@
       <article
         v-for="order in filteredOrders"
         :key="order.order_code"
-        class="bg-white rounded-2xl border border-neutral-200/80 p-5 sm:p-6 space-y-4 shadow-sm hover:border-neutral-300 transition-colors"
+        class="bg-white rounded-2xl border p-5 sm:p-6 space-y-4 shadow-sm transition-colors"
+        :class="
+          order.has_unread_update
+            ? 'border-[#212121] ring-1 ring-[#212121]/10'
+            : 'border-neutral-200/80 hover:border-neutral-300'
+        "
       >
         <!-- Order Card Top Bar -->
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-100 pb-3.5">
           <div class="flex flex-wrap items-center gap-2.5 text-xs">
             <span class="font-mono font-bold text-[#212121]">{{ order.order_code }}</span>
+            <span
+              v-if="order.has_unread_update"
+              class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-50 border border-red-200 text-red-600 text-[10px] font-bold uppercase tracking-wider"
+            >
+              <span class="w-1.5 h-1.5 rounded-full bg-red-600"></span>
+              Update Baru
+            </span>
             <span class="text-neutral-300">&bull;</span>
             <span class="text-neutral-500">{{ formatOrderDate(order) }}</span>
             <span v-if="order.tracking_number" class="text-neutral-300">&bull;</span>
@@ -139,11 +172,15 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue';
-import { ArrowLeft } from 'lucide-vue-next';
-import { loadOrders, ORDER_STATUS_META } from '../data/orders';
+import { ArrowLeft } from '../icons';
+import { ORDER_STATUS_META } from '../data/orders';
+import { useOrderNotificationsStore } from '../stores/orderNotifications';
+import api from '../services/api';
 import { formatRupiah } from '../utils/formatters';
 
+const orderNotificationsStore = useOrderNotificationsStore();
 const orders = ref([]);
+const isLoading = ref(true);
 const activeStatus = ref('all');
 
 const statusTabs = [
@@ -155,8 +192,17 @@ const statusTabs = [
   { label: 'Gagal / Batal', value: 'cancelled' },
 ];
 
-onMounted(() => {
-  orders.value = loadOrders();
+onMounted(async () => {
+  isLoading.value = true;
+  try {
+    const response = await api.get('/orders');
+    orders.value = response.data?.data || [];
+    orderNotificationsStore.setUnreadCount(response.data?.unread_count ?? 0);
+  } catch {
+    orders.value = [];
+  } finally {
+    isLoading.value = false;
+  }
 });
 
 const filteredOrders = computed(() => {

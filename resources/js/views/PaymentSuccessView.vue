@@ -1,7 +1,16 @@
 <template>
   <div class="max-w-2xl mx-auto px-4 sm:px-6 py-6 sm:py-10">
     <section
-      v-if="!order || order.status !== 'processing' && order.status !== 'shipped' && order.status !== 'completed'"
+      v-if="isLoading"
+      class="bg-white rounded-2xl border border-neutral-200/80 py-14 px-6 text-center space-y-3 shadow-sm animate-pulse"
+    >
+      <div class="w-14 h-14 rounded-full bg-[#f5f4f0] mx-auto"></div>
+      <div class="h-6 w-52 bg-[#f5f4f0] rounded mx-auto"></div>
+      <div class="h-4 w-64 bg-[#f5f4f0] rounded mx-auto"></div>
+    </section>
+
+    <section
+      v-else-if="!order || (order.status !== 'processing' && order.status !== 'shipped' && order.status !== 'completed')"
       class="bg-white rounded-2xl border border-neutral-200/80 py-14 px-6 text-center space-y-4 shadow-sm"
     >
       <h1 class="text-lg font-bold uppercase text-[#212121]">Pembayaran Belum Ditemukan</h1>
@@ -45,9 +54,9 @@
         </div>
         <div class="pt-2 border-t border-neutral-200/80">
           <p class="text-neutral-500 mb-0.5">Dikirim ke:</p>
-          <p class="font-bold text-[#212121]">{{ order.address_snapshot.recipient_name }}</p>
+          <p class="font-bold text-[#212121]">{{ order.address_snapshot?.recipient_name }}</p>
           <p class="text-neutral-600">
-            {{ order.address_snapshot.address_line }}, {{ order.address_snapshot.city }}
+            {{ order.address_snapshot?.address_line }}, {{ order.address_snapshot?.city }}
           </p>
         </div>
         <div class="pt-2 border-t border-neutral-200/80 flex justify-between text-sm font-bold text-[#212121]">
@@ -75,16 +84,28 @@
 </template>
 
 <script setup>
-import { computed } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import { useRoute } from 'vue-router';
-import { Check } from 'lucide-vue-next';
-import { findOrder } from '../data/orders';
+import { Check } from '../icons';
+import api from '../services/api';
 import { formatRupiah } from '../utils/formatters';
 
 const route = useRoute();
-const order = computed(() => findOrder(route.params.code));
+const order = ref(null);
+const isLoading = ref(true);
 
 const totalQuantity = computed(() =>
   (order.value?.items || []).reduce((sum, item) => sum + (item.quantity || 1), 0)
 );
+
+onMounted(async () => {
+  try {
+    const response = await api.get(`/orders/${route.params.code}`);
+    order.value = response.data?.order || null;
+  } catch {
+    order.value = null;
+  } finally {
+    isLoading.value = false;
+  }
+});
 </script>

@@ -7,9 +7,18 @@
       <span class="text-[#212121] font-medium">Pembayaran Virtual Account</span>
     </div>
 
+    <!-- Loading State -->
+    <section
+      v-if="isLoading"
+      class="bg-white rounded-2xl border border-neutral-200/80 py-14 px-6 text-center space-y-3 shadow-sm animate-pulse"
+    >
+      <div class="h-5 w-48 bg-[#f5f4f0] rounded mx-auto"></div>
+      <div class="h-10 w-64 bg-[#f5f4f0] rounded-xl mx-auto"></div>
+    </section>
+
     <!-- Order Not Found -->
     <section
-      v-if="!order"
+      v-else-if="!order"
       class="bg-white rounded-2xl border border-neutral-200/80 py-14 px-6 text-center space-y-4 shadow-sm"
     >
       <h1 class="text-lg font-bold uppercase text-[#212121]">Pesanan Tidak Ditemukan</h1>
@@ -118,14 +127,15 @@
         </ol>
       </div>
 
-      <!-- NOTE [PAYMENT-GATEWAY]: Tombol simulasi ini diganti webhook payment gateway saat tahap backend -->
+      <!-- NOTE [PAYMENT-GATEWAY]: Tombol simulasi ini diganti webhook payment gateway saat integrasi produksi -->
       <div class="space-y-2 pt-2 border-t border-neutral-100">
         <button
           type="button"
+          :disabled="paying"
           @click="simulatePayment"
-          class="w-full py-3.5 rounded-full bg-[#212121] text-white text-xs font-bold tracking-widest uppercase hover:bg-neutral-800 transition-colors cursor-pointer"
+          class="w-full py-3.5 rounded-full bg-[#212121] text-white text-xs font-bold tracking-widest uppercase hover:bg-neutral-800 disabled:opacity-60 transition-colors cursor-pointer"
         >
-          Simulasi: Saya Sudah Bayar
+          {{ paying ? 'Memverifikasi Pembayaran...' : 'Simulasi: Saya Sudah Bayar' }}
         </button>
         <router-link
           :to="`/orders/${order.order_code}`"
@@ -141,17 +151,18 @@
 <script setup>
 import { ref, computed, watch, onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { X } from 'lucide-vue-next';
-import { useCartStore } from '../stores/cart';
+import { X } from '../icons';
 import { useCountdown } from '../composables/useCountdown';
-import { PAYMENT_TIMEOUT_SECONDS, findOrder, markOrderExpired, markOrderPaid } from '../data/orders';
+import { PAYMENT_TIMEOUT_SECONDS } from '../data/orders';
+import api from '../services/api';
 import { formatRupiah } from '../utils/formatters';
 
 const route = useRoute();
 const router = useRouter();
-const cartStore = useCartStore();
 
-const order = ref(findOrder(route.params.code));
+const order = ref(null);
+const isLoading = ref(true);
+const paying = ref(false);
 const copiedField = ref('');
 
 const { formatted, remainingSeconds, isExpired } = useCountdown(() =>
@@ -162,28 +173,51 @@ const formattedVaNumber = computed(() =>
   (order.value?.va_number || '').replace(/(.{4})/g, '$1 ').trim()
 );
 
-onMounted(() => {
-  if (order.value?.status === 'processing') {
-    router.replace(`/payment/success/${order.value.order_code}`);
+async function fetchOrder() {
+  try {
+    const response = await api.get(`/orders/${route.params.code}`);
+    order.value = response.data?.order || null;
+    if (order.value?.status === 'processing') {
+      router.replace(`/payment/success/${order.value.order_code}`);
+    }
+  } catch {
+    order.value = null;
+  } finally {
+    isLoading.value = false;
   }
+}
+
+onMounted(() => {
+  fetchOrder();
 });
 
 watch(
   isExpired,
-  (expired) => {
+  async (expired) => {
     if (expired && order.value?.status === 'pending_payment') {
-      order.value = markOrderExpired(order.value.order_code);
+      await fetchOrder();
     }
-  },
-  { immediate: true }
+  }
 );
 
-function simulatePayment() {
-  const updated = markOrderPaid(order.value.order_code);
-  order.value = updated;
-  if (updated?.status === 'processing') {
-    cartStore.removeByKeys(updated.items.map((item) => item.cart_key).filter(Boolean));
-    router.replace(`/payment/success/${updated.order_code}`);
+async function simulatePayment() {
+  if (!order.value || paying.value) return;
+  paying.value = true;
+  try {
+    const response = await api.post(`/orders/${order.value.order_code}/pay`);
+    const updated = response.data?.order;
+    order.value = updated;
+    if (updated?.status === 'processing') {
+      router.replace(`/payment/success/${updated.order_code}`);
+    }
+  } catch (err) {
+    if (err.response?.data?.order) {
+      order.value = err.response.data.order;
+    } else {
+      await fetchOrder();
+    }
+  } finally {
+    paying.value = false;
   }
 }
 

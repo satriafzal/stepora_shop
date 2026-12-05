@@ -19,9 +19,20 @@
       </router-link>
     </div>
 
+    <!-- Loading State -->
+    <div
+      v-if="isLoading"
+      class="bg-white rounded-2xl border border-neutral-200/80 p-8 space-y-4 shadow-sm animate-pulse"
+    >
+      <div class="h-6 w-48 bg-[#f5f4f0] rounded"></div>
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div v-for="n in 4" :key="n" class="h-14 bg-[#f5f4f0] rounded-xl"></div>
+      </div>
+    </div>
+
     <!-- Order Not Found -->
     <div
-      v-if="!order"
+      v-else-if="!order"
       class="bg-white rounded-2xl border border-neutral-200/80 py-16 px-6 text-center space-y-4 shadow-sm"
     >
       <h2 class="text-lg font-bold text-[#212121] uppercase">Pesanan Tidak Ditemukan</h2>
@@ -352,8 +363,12 @@
               <p v-if="photoError" class="text-[11px] text-red-500 font-medium">{{ photoError }}</p>
             </div>
 
-            <button type="submit" class="w-full py-3 rounded-full bg-[#212121] text-white text-xs font-bold tracking-widest uppercase hover:bg-neutral-800 transition-colors cursor-pointer">
-              Kirim Ulasan
+            <button
+              type="submit"
+              :disabled="submittingReview"
+              class="w-full py-3 rounded-full bg-[#212121] text-white text-xs font-bold tracking-widest uppercase hover:bg-neutral-800 disabled:opacity-60 transition-colors cursor-pointer"
+            >
+              {{ submittingReview ? 'Mengirim Ulasan...' : 'Kirim Ulasan' }}
             </button>
           </form>
         </div>
@@ -367,27 +382,23 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, watch } from 'vue';
+import { ref, reactive, computed, watch, onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ArrowLeft, X, Upload, Trash2 } from '../icons';
-import { useCartStore } from '../stores/cart';
 import { useCountdown } from '../composables/useCountdown';
 import { formatRupiah } from '../utils/formatters';
 import QrisPaymentModal from '../components/payment/QrisPaymentModal.vue';
-import {
-  ORDER_STATUS_META,
-  cancelOrderByUser,
-  findOrder,
-  markOrderCompleted,
-  markOrderExpired,
-  saveOrderReview,
-} from '../data/orders';
+import { ORDER_STATUS_META } from '../data/orders';
+import { useOrderNotificationsStore } from '../stores/orderNotifications';
+import api from '../services/api';
 
 const route = useRoute();
 const router = useRouter();
-const cartStore = useCartStore();
+const orderNotificationsStore = useOrderNotificationsStore();
 
-const order = ref(findOrder(route.params.code));
+const order = ref(null);
+const isLoading = ref(true);
+const actionLoading = ref(false);
 const qrisModalOpen = ref(false);
 const toastText = ref('');
 let toastTimer = null;
@@ -408,32 +419,62 @@ const { formatted, remainingSeconds, isExpired } = useCountdown(() =>
   order.value?.status === 'pending_payment' ? order.value.payment_expires_at : null
 );
 
+async function refreshOrder() {
+  try {
+    const response = await api.get(`/orders/${route.params.code}`);
+    order.value = response.data?.order || null;
+    if (typeof response.data?.unread_count === 'number') {
+      orderNotificationsStore.setUnreadCount(response.data.unread_count);
+    }
+  } catch {
+    order.value = null;
+  } finally {
+    isLoading.value = false;
+  }
+}
+
+onMounted(() => {
+  refreshOrder();
+});
+
 watch(
   isExpired,
-  (expired) => {
+  async (expired) => {
     if (expired && order.value?.status === 'pending_payment' && !qrisModalOpen.value) {
-      order.value = markOrderExpired(order.value.order_code);
+      await refreshOrder();
     }
-  },
-  { immediate: true }
+  }
 );
 
-function refreshOrder() {
-  order.value = findOrder(route.params.code);
+async function handleCancelOrder() {
+  if (!order.value || actionLoading.value) return;
+  actionLoading.value = true;
+  try {
+    const response = await api.patch(`/orders/${order.value.order_code}/cancel`);
+    order.value = response.data?.order || order.value;
+    showToast(response.data?.message || 'Pesanan telah dibatalkan.');
+  } catch (err) {
+    showToast(err.response?.data?.message || 'Gagal membatalkan pesanan.');
+  } finally {
+    actionLoading.value = false;
+  }
 }
 
-function handleCancelOrder() {
-  order.value = cancelOrderByUser(order.value.order_code);
-  showToast('Pesanan telah dibatalkan.');
-}
-
-function handleConfirmReceived() {
-  order.value = markOrderCompleted(order.value.order_code);
-  showToast('Terima kasih! Pesanan telah dikonfirmasi selesai.');
+async function handleConfirmReceived() {
+  if (!order.value || actionLoading.value) return;
+  actionLoading.value = true;
+  try {
+    const response = await api.patch(`/orders/${order.value.order_code}/complete`);
+    order.value = response.data?.order || order.value;
+    showToast(response.data?.message || 'Terima kasih! Pesanan telah dikonfirmasi selesai.');
+  } catch (err) {
+    showToast(err.response?.data?.message || 'Gagal mengonfirmasi pesanan diterima.');
+  } finally {
+    actionLoading.value = false;
+  }
 }
 
 function handleQrisPaid(paidOrder) {
-  cartStore.removeByKeys(paidOrder.items.map((item) => item.cart_key).filter(Boolean));
   qrisModalOpen.value = false;
   router.push(`/payment/success/${paidOrder.order_code}`);
 }
@@ -446,12 +487,14 @@ function handleQrisClosed() {
 // Review
 const reviewModalOpen = ref(false);
 const activeReviewItemIdx = ref(0);
+const submittingReview = ref(false);
 const reviewForm = reactive({
   rating: 5,
   fit_feedback: 'true_to_size',
   comment: '',
   photo_url: '',
 });
+const reviewPhotoFile = ref(null);
 const reviewPhotoName = ref('');
 const photoError = ref('');
 
@@ -472,6 +515,7 @@ function openReviewModal(itemIdx) {
   reviewForm.fit_feedback = 'true_to_size';
   reviewForm.comment = '';
   reviewForm.photo_url = '';
+  reviewPhotoFile.value = null;
   reviewPhotoName.value = '';
   photoError.value = '';
   reviewModalOpen.value = true;
@@ -491,6 +535,7 @@ function handlePhotoUpload(event) {
     return;
   }
 
+  reviewPhotoFile.value = file;
   reviewPhotoName.value = file.name;
   const reader = new FileReader();
   reader.onload = (e) => {
@@ -501,23 +546,42 @@ function handlePhotoUpload(event) {
 
 function removePhoto() {
   reviewForm.photo_url = '';
+  reviewPhotoFile.value = null;
   reviewPhotoName.value = '';
   photoError.value = '';
 }
 
-function submitReview() {
-  if (!reviewForm.comment) {
+async function submitReview() {
+  if (!reviewForm.comment || !activeReviewItem.value || submittingReview.value) {
     return;
   }
-  order.value = saveOrderReview(order.value.order_code, activeReviewItemIdx.value, {
-    rating: reviewForm.rating,
-    fit_feedback: reviewForm.fit_feedback,
-    comment: reviewForm.comment,
-    photo_url: reviewForm.photo_url || null,
-    created_at: new Date().toISOString(),
-  });
-  reviewModalOpen.value = false;
-  showToast('Ulasan dan foto kamu berhasil disimpan!');
+
+  submittingReview.value = true;
+  try {
+    const formData = new FormData();
+    formData.append('order_item_id', String(activeReviewItem.value.id));
+    formData.append('rating', String(reviewForm.rating));
+    formData.append('fit_feedback', reviewForm.fit_feedback);
+    formData.append('comment', reviewForm.comment);
+    if (reviewPhotoFile.value) {
+      formData.append('photo', reviewPhotoFile.value);
+    }
+
+    const response = await api.post('/reviews', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+
+    reviewModalOpen.value = false;
+    await refreshOrder();
+    showToast(response.data?.message || 'Ulasan kamu berhasil disimpan!');
+  } catch (err) {
+    const firstErr = err.response?.data?.errors
+      ? Object.values(err.response.data.errors).flat()[0]
+      : null;
+    showToast(firstErr || err.response?.data?.message || 'Gagal mengirim ulasan.');
+  } finally {
+    submittingReview.value = false;
+  }
 }
 
 function showToast(msg) {
