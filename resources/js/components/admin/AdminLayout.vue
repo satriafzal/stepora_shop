@@ -359,6 +359,9 @@ function showToast(msg, duration = 3000) {
 }
 
 onMounted(() => {
+  if (authStore.user) {
+    adminProfileStore.syncFromAuthUser(authStore.user);
+  }
   const adminWelcome = sessionStorage.getItem('stepora_admin_login_welcome');
   if (adminWelcome) {
     sessionStorage.removeItem('stepora_admin_login_welcome');

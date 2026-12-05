@@ -20,6 +20,7 @@ class AddressController extends Controller
         return response()->json([
             'addresses' => $addresses,
         ]);
+        
     }
 
     public function store(Request $request): JsonResponse

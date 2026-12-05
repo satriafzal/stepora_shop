@@ -325,32 +325,26 @@
     />
 
     <!-- Feedback Toast -->
-    <div
-      v-if="toastText"
-      class="fixed bottom-6 right-6 z-50 bg-[#212121] text-white px-5 py-3 rounded-full shadow-lg text-xs font-medium"
-    >
-      {{ toastText }}
-    </div>
+    <ToastNotification :message="toastText" />
   </AdminLayout>
 </template>
 
 <script setup>
-import { reactive, ref, computed } from 'vue';
+import { reactive, ref, computed, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import AdminLayout from '../../components/admin/AdminLayout.vue';
 import LogoutConfirmModal from '../../components/common/LogoutConfirmModal.vue';
+import ToastNotification from '../../components/common/ToastNotification.vue';
 import { Lock, LogOut, ShieldCheck, Trash2, Upload } from '../../icons';
 import { useAuthStore } from '../../stores/auth';
 import { useAdminProfileStore } from '../../stores/adminProfile';
-import { loadOrders } from '../../data/orders';
+import api from '../../services/api';
 
 const router = useRouter();
 const authStore = useAuthStore();
 const adminProfileStore = useAdminProfileStore();
 
-const pendingOrdersCount = computed(
-  () => loadOrders().filter((o) => o.status === 'processing').length
-);
+const pendingOrdersCount = ref(0);
 
 const profileForm = reactive({
   name: adminProfileStore.profile.name,
@@ -376,6 +370,44 @@ const passwordForm = reactive({
 const toastText = ref('');
 let toastTimer = null;
 
+function extractErrorMessage(err, fallback) {
+  const firstFieldError = err.response?.data?.errors
+    ? Object.values(err.response.data.errors).flat()[0]
+    : null;
+  return firstFieldError || err.response?.data?.message || fallback;
+}
+
+function syncFormsFromStore() {
+  profileForm.name = adminProfileStore.profile.name;
+  profileForm.username = adminProfileStore.profile.username;
+  profileForm.email = adminProfileStore.profile.email;
+  profileForm.phone = adminProfileStore.profile.phone;
+  profileForm.roleTitle = adminProfileStore.profile.roleTitle;
+
+  storeForm.warehouseName = adminProfileStore.storeInfo.warehouseName;
+  storeForm.supportEmail = adminProfileStore.storeInfo.supportEmail;
+  storeForm.phone = adminProfileStore.storeInfo.phone;
+  storeForm.address = adminProfileStore.storeInfo.address;
+}
+
+onMounted(async () => {
+  api
+    .get('/admin/orders')
+    .then(({ data }) => {
+      const orders = Array.isArray(data?.data) ? data.data : [];
+      pendingOrdersCount.value = orders.filter((o) => o.status === 'processing').length;
+    })
+    .catch(() => {});
+
+  try {
+    await adminProfileStore.fetchFromApi();
+    syncFormsFromStore();
+  } catch {
+    adminProfileStore.syncFromAuthUser(authStore.user);
+    syncFormsFromStore();
+  }
+});
+
 function handleAvatarUpload(event) {
   const file = event.target.files?.[0];
   if (!file) {
@@ -397,17 +429,38 @@ function removeAvatar() {
   showToast('Foto profil dihapus.');
 }
 
-function saveProfile() {
-  adminProfileStore.updateProfile({ ...profileForm });
-  showToast('Profil admin berhasil diperbarui.');
+async function saveProfile() {
+  try {
+    const result = await authStore.updateProfile({
+      name: profileForm.name,
+      username: profileForm.username,
+      email: profileForm.email,
+      phone: profileForm.phone,
+    });
+    adminProfileStore.updateProfile({
+      name: result?.user?.name || profileForm.name,
+      username: result?.user?.username || profileForm.username,
+      email: result?.user?.email || profileForm.email,
+      phone: result?.user?.phone || profileForm.phone,
+      roleTitle: profileForm.roleTitle,
+    });
+    showToast(result?.message || 'Profil admin berhasil diperbarui.');
+  } catch (err) {
+    showToast(extractErrorMessage(err, 'Gagal memperbarui profil admin.'));
+  }
 }
 
-function saveStoreInfo() {
-  adminProfileStore.updateStoreInfo({ ...storeForm });
-  showToast('Identitas toko & gudang berhasil disimpan.');
+async function saveStoreInfo() {
+  try {
+    const result = await adminProfileStore.saveStoreInfoToApi({ ...storeForm });
+    syncFormsFromStore();
+    showToast(result?.message || 'Identitas toko & gudang berhasil disimpan.');
+  } catch (err) {
+    showToast(extractErrorMessage(err, 'Gagal menyimpan identitas toko & gudang.'));
+  }
 }
 
-function savePassword() {
+async function savePassword() {
   if (passwordForm.newPassword.length < 8) {
     showToast('Password baru minimal 8 karakter.');
     return;
@@ -416,10 +469,20 @@ function savePassword() {
     showToast('Konfirmasi password baru tidak cocok.');
     return;
   }
-  passwordForm.current = '';
-  passwordForm.newPassword = '';
-  passwordForm.confirmPassword = '';
-  showToast('Password admin berhasil diperbarui.');
+
+  try {
+    const result = await authStore.updatePassword({
+      current_password: passwordForm.current,
+      password: passwordForm.newPassword,
+      password_confirmation: passwordForm.confirmPassword,
+    });
+    passwordForm.current = '';
+    passwordForm.newPassword = '';
+    passwordForm.confirmPassword = '';
+    showToast(result?.message || 'Password admin berhasil diperbarui.');
+  } catch (err) {
+    showToast(extractErrorMessage(err, 'Gagal memperbarui password admin.'));
+  }
 }
 
 const logoutModalOpen = ref(false);

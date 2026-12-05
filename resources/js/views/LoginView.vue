@@ -94,6 +94,18 @@
           <!-- Global Alert Banner -->
           <AnimatePresence>
             <motion.div
+              v-if="successNotice"
+              :initial="{ opacity: 0, y: -8 }"
+              :animate="{ opacity: 1, y: 0 }"
+              :exit="{ opacity: 0, y: -8 }"
+              class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-medium text-emerald-800"
+            >
+              {{ successNotice }}
+            </motion.div>
+          </AnimatePresence>
+
+          <AnimatePresence>
+            <motion.div
               v-if="serverError"
               :initial="{ opacity: 0, y: -8 }"
               :animate="{ opacity: 1, y: 0 }"
@@ -169,6 +181,14 @@
                   {{ errors.password }}
                 </motion.p>
               </AnimatePresence>
+              <div class="flex justify-end pt-0.5">
+                <router-link
+                  to="/forgot-password"
+                  class="text-xs font-semibold text-neutral-500 hover:text-[#212121] underline underline-offset-4 transition-colors"
+                >
+                  Lupa password?
+                </router-link>
+              </div>
             </div>
 
             <!-- Submit Button -->
@@ -196,7 +216,7 @@
 </template>
 
 <script setup>
-import { reactive, ref } from 'vue';
+import { reactive, ref, onMounted } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { motion, AnimatePresence } from 'motion-v';
 import { useAuthStore } from '../stores/auth';
@@ -218,6 +238,15 @@ const errors = reactive({
 
 const showPassword = ref(false);
 const serverError = ref('');
+const successNotice = ref('');
+
+onMounted(() => {
+  const resetMsg = sessionStorage.getItem('stepora_password_reset_success');
+  if (resetMsg) {
+    sessionStorage.removeItem('stepora_password_reset_success');
+    successNotice.value = resetMsg;
+  }
+});
 
 function validate() {
   let valid = true;

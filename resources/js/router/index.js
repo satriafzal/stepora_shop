@@ -21,6 +21,12 @@ const routes = [
         component: () => import('../views/RegisterView.vue'),
         meta: { hideNavbar: true, guestOnly: true },
     },
+    {
+        path: '/forgot-password',
+        name: 'forgot-password',
+        component: () => import('../views/ForgotPasswordView.vue'),
+        meta: { hideNavbar: true, guestOnly: true },
+    },
 
     // Customer-Only Storefront & Transactional Routes (role === 'user')
     {

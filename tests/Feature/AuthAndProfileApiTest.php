@@ -273,4 +273,126 @@ class AuthAndProfileApiTest extends TestCase
 
         $this->assertTrue(Address::find($firstId)->is_default);
     }
+
+    public function test_admin_can_update_own_profile_and_store_settings_while_customer_is_forbidden(): void
+    {
+        $customer = User::create([
+            'name' => 'Customer Biasa',
+            'username' => 'cust_store',
+            'email' => 'cust.store@stepora.id',
+            'phone' => '081234567896',
+            'password' => 'password123',
+            'role' => 'user',
+            'status' => 'active',
+        ]);
+
+        $admin = User::create([
+            'name' => 'Admin Stepora',
+            'username' => 'admin_stepora',
+            'email' => 'admin@stepora.id',
+            'phone' => '081290001122',
+            'password' => 'password123',
+            'role' => 'admin',
+            'status' => 'active',
+        ]);
+
+        $custToken = $customer->createToken('test')->plainTextToken;
+        $adminToken = $admin->createToken('test')->plainTextToken;
+
+        // Customer blocked from admin store-settings
+        $this->withToken($custToken)
+            ->getJson('/api/admin/store-settings')
+            ->assertForbidden();
+
+        $this->app->make('auth')->forgetGuards();
+
+        // Admin updates own profile
+        $this->withToken($adminToken)
+            ->putJson('/api/profile', [
+                'name' => 'Satria Admin',
+                'username' => 'satria_admin',
+                'email' => 'admin@stepora.id',
+                'phone' => '081299887766',
+            ])
+            ->assertOk()
+            ->assertJsonPath('user.name', 'Satria Admin');
+
+        // Admin fetches & updates store settings in SQLite
+        $this->withToken($adminToken)
+            ->getJson('/api/admin/store-settings')
+            ->assertOk()
+            ->assertJsonStructure(['store_info' => ['warehouseName', 'address', 'phone', 'supportEmail']]);
+
+        $this->withToken($adminToken)
+            ->putJson('/api/admin/store-settings', [
+                'warehouseName' => 'STEPORA HUB BANDUNG',
+                'supportEmail' => 'care@stepora.id',
+                'phone' => '022-7788-9900',
+                'address' => 'Jl. Riau No. 120, Bandung',
+            ])
+            ->assertOk()
+            ->assertJsonPath('store_info.warehouseName', 'STEPORA HUB BANDUNG');
+
+        $this->assertDatabaseHas('store_settings', [
+            'store_name' => 'STEPORA HUB BANDUNG',
+            'support_email' => 'care@stepora.id',
+        ]);
+    }
+
+    public function test_user_can_request_and_complete_forgot_password_reset(): void
+    {
+        $user = User::create([
+            'name' => 'Satria User',
+            'username' => 'satria_reset',
+            'email' => 'satria.reset@stepora.id',
+            'phone' => '081234567899',
+            'password' => 'oldpassword123',
+            'role' => 'user',
+            'status' => 'active',
+        ]);
+
+        // Unknown email rejected
+        $this->postJson('/api/auth/forgot-password', [
+            'email' => 'nobody@stepora.id',
+        ])->assertUnprocessable()->assertJsonValidationErrors(['email']);
+
+        // Valid email generates 6-digit reset code
+        $forgot = $this->postJson('/api/auth/forgot-password', [
+            'email' => 'satria.reset@stepora.id',
+        ])->assertOk()->assertJsonStructure(['message', 'dev_reset_code']);
+
+        $code = $forgot->json('dev_reset_code');
+        $this->assertSame(6, strlen($code));
+
+        // Wrong code rejected
+        $this->postJson('/api/auth/reset-password', [
+            'email' => 'satria.reset@stepora.id',
+            'code' => '000000',
+            'password' => 'NewStrongPass!23',
+            'password_confirmation' => 'NewStrongPass!23',
+        ])->assertUnprocessable()->assertJsonValidationErrors(['code']);
+
+        // Valid code resets password and removes token
+        $this->postJson('/api/auth/reset-password', [
+            'email' => 'satria.reset@stepora.id',
+            'code' => $code,
+            'password' => 'NewStrongPass!23',
+            'password_confirmation' => 'NewStrongPass!23',
+        ])->assertOk();
+
+        $this->assertDatabaseMissing('password_reset_tokens', [
+            'email' => 'satria.reset@stepora.id',
+        ]);
+
+        // Old password fails, new password succeeds
+        $this->postJson('/api/auth/login', [
+            'email' => 'satria.reset@stepora.id',
+            'password' => 'oldpassword123',
+        ])->assertUnprocessable();
+
+        $this->postJson('/api/auth/login', [
+            'email' => 'satria.reset@stepora.id',
+            'password' => 'NewStrongPass!23',
+        ])->assertOk()->assertJsonPath('user.email', 'satria.reset@stepora.id');
+    }
 }

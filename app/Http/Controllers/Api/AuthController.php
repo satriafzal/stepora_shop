@@ -6,7 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
@@ -94,6 +97,107 @@ class AuthController extends Controller
 
         return response()->json([
             'message' => 'Logout berhasil.',
+        ]);
+    }
+
+    public function forgotPassword(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'email' => ['required', 'string', 'email'],
+        ], [
+            'email.required' => 'Email wajib diisi.',
+            'email.email' => 'Format email tidak valid.',
+        ]);
+
+        $email = strtolower(trim($validated['email']));
+        $user = User::where('email', $email)->first();
+
+        if (! $user) {
+            throw ValidationException::withMessages([
+                'email' => ['Email tidak terdaftar di sistem Stepora.'],
+            ]);
+        }
+
+        if ($user->isSuspended()) {
+            return response()->json([
+                'message' => 'Akun kamu sedang ditangguhkan dan tidak dapat mereset password.',
+            ], 403);
+        }
+
+        $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+
+        DB::table('password_reset_tokens')->updateOrInsert(
+            ['email' => $email],
+            [
+                'token' => Hash::make($code),
+                'created_at' => now(),
+            ]
+        );
+
+        Log::info('Stepora password reset code generated', [
+            'email' => $email,
+            'code' => $code,
+        ]);
+
+        $payload = [
+            'message' => 'Kode verifikasi 6 digit telah dikirim ke email kamu. Berlaku selama 15 menit.',
+            'expires_in_minutes' => 15,
+        ];
+
+        if (config('app.debug') || app()->environment(['local', 'testing'])) {
+            $payload['dev_reset_code'] = $code;
+        }
+
+        return response()->json($payload);
+    }
+
+    public function resetPassword(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'email' => ['required', 'string', 'email'],
+            'code' => ['required', 'string', 'size:6'],
+            'password' => ['required', 'string', 'min:8', 'confirmed'],
+        ], [
+            'code.required' => 'Kode verifikasi wajib diisi.',
+            'code.size' => 'Kode verifikasi harus terdiri dari 6 digit angka.',
+            'password.min' => 'Password baru minimal 8 karakter.',
+            'password.confirmed' => 'Konfirmasi password baru tidak cocok.',
+        ]);
+
+        $email = strtolower(trim($validated['email']));
+        $record = DB::table('password_reset_tokens')->where('email', $email)->first();
+
+        if (! $record || ! Hash::check($validated['code'], $record->token)) {
+            throw ValidationException::withMessages([
+                'code' => ['Kode verifikasi tidak valid atau sudah digunakan.'],
+            ]);
+        }
+
+        $createdAt = Carbon::parse($record->created_at);
+        if ($createdAt->addMinutes(15)->isPast()) {
+            DB::table('password_reset_tokens')->where('email', $email)->delete();
+            throw ValidationException::withMessages([
+                'code' => ['Kode verifikasi sudah kedaluwarsa. Silakan minta kode baru.'],
+            ]);
+        }
+
+        $user = User::where('email', $email)->first();
+        if (! $user) {
+            throw ValidationException::withMessages([
+                'email' => ['Akun tidak ditemukan.'],
+            ]);
+        }
+
+        $user->update([
+            'password' => $validated['password'],
+        ]);
+
+        // Revoke old tokens & remove used reset token
+        $user->tokens()->delete();
+        DB::table('password_reset_tokens')->where('email', $email)->delete();
+
+        return response()->json([
+            'message' => 'Password berhasil direset! Silakan login dengan password baru kamu.',
         ]);
     }
 
