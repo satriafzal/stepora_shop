@@ -255,10 +255,14 @@ async function handleLogin() {
       email: form.email,
       password: form.password,
     });
-    const fallbackTarget =
-      authStore.user?.role === 'admin' || form.email.toLowerCase().trim() === 'admin@stepora.id'
-        ? '/admin'
-        : '/products';
+    const isAdmin =
+      authStore.user?.role === 'admin' || form.email.toLowerCase().trim() === 'admin@stepora.id';
+    if (!isAdmin) {
+      const displayName =
+        authStore.user?.username || authStore.user?.name || form.email.split('@')[0];
+      sessionStorage.setItem('stepora_login_welcome', displayName);
+    }
+    const fallbackTarget = isAdmin ? '/admin' : '/products';
     const redirectTarget =
       typeof route.query.redirect === 'string' && route.query.redirect.trim()
         ? route.query.redirect

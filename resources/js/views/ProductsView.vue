@@ -773,7 +773,11 @@
       >
         <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
         <span>{{ toastText }}</span>
-        <router-link to="/cart" class="underline font-bold ml-1 hover:text-neutral-200">
+        <router-link
+          v-if="toastShowBagLink"
+          to="/cart"
+          class="underline font-bold ml-1 hover:text-neutral-200"
+        >
           View Bag
         </router-link>
       </motion.div>
@@ -836,6 +840,7 @@ const currentPage = ref(1);
 const selectedVariantIndex = reactive({});
 const wishlistedIds = computed(() => wishlistStore.ids);
 const toastText = ref('');
+const toastShowBagLink = ref(true);
 let toastTimer = null;
 let fetchTimer = null;
 
@@ -1009,6 +1014,15 @@ watch(currentPage, () => {
 
 onMounted(() => {
   fetchFilterMeta();
+
+  const welcomeUsername = sessionStorage.getItem('stepora_login_welcome');
+  if (welcomeUsername) {
+    sessionStorage.removeItem('stepora_login_welcome');
+    showToast(`Selamat datang kembali, ${welcomeUsername}!`, {
+      showBagLink: false,
+      duration: 4000,
+    });
+  }
 });
 
 const pageHeading = computed(() => {
@@ -1243,14 +1257,16 @@ async function quickAddToCart(product, sizeObj) {
   }
 }
 
-function showToast(msg) {
+function showToast(msg, options = {}) {
+  const { showBagLink = true, duration = 3000 } = options;
   toastText.value = msg;
+  toastShowBagLink.value = showBagLink;
   if (toastTimer) {
     clearTimeout(toastTimer);
   }
   toastTimer = setTimeout(() => {
     toastText.value = '';
-  }, 3000);
+  }, duration);
 }
 
 function changePage(page) {
