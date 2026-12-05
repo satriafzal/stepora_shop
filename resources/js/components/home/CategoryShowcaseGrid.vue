@@ -128,7 +128,7 @@
 <script setup>
 import { ref } from 'vue';
 import { motion, AnimatePresence } from 'motion-v';
-import { X } from 'lucide-vue-next';
+import { X } from '../../icons';
 
 const showBadge = ref(true);
 const promoModalOpen = ref(false);

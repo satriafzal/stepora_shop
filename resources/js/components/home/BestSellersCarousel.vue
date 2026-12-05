@@ -187,7 +187,7 @@
 <script setup>
 import { ref, reactive } from 'vue';
 import { motion, AnimatePresence } from 'motion-v';
-import { ChevronLeft, ChevronRight, Heart } from 'lucide-vue-next';
+import { ChevronLeft, ChevronRight, Heart } from '../../icons';
 import { useCartStore } from '../../stores/cart';
 import WordReveal from '../animations/WordReveal.vue';
 

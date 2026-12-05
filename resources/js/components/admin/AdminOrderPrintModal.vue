@@ -267,7 +267,7 @@
 
 <script setup>
 import { ref, computed, watch } from 'vue';
-import { FileText, Printer, X } from 'lucide-vue-next';
+import { FileText, Printer, X } from '../../icons';
 import { ORDER_STATUS_META } from '../../data/orders';
 import { formatRupiah } from '../../utils/formatters';
 

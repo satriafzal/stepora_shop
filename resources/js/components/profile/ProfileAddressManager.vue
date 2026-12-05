@@ -170,7 +170,7 @@
 
 <script setup>
 import { ref, reactive } from 'vue';
-import { Trash2 } from 'lucide-vue-next';
+import { Trash2 } from '../../icons';
 
 defineProps({
   addresses: {

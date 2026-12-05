@@ -109,7 +109,6 @@ async function fetchAddresses() {
   try {
     const response = await api.get('/addresses');
     addresses.value = response.data?.addresses || [];
-    localStorage.setItem('stepora_addresses', JSON.stringify(addresses.value));
   } catch (err) {
     showToast(extractErrorMessage(err, 'Gagal memuat buku alamat.'));
   }

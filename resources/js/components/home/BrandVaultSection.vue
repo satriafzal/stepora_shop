@@ -202,6 +202,6 @@
 
 <script setup>
 import { motion } from 'motion-v';
-import { ShieldCheck, Sparkles, Layers, RefreshCw, Lock, ArrowUpRight } from 'lucide-vue-next';
+import { ShieldCheck, Sparkles, Layers, RefreshCw, Lock, ArrowUpRight } from '../../icons';
 import WordReveal from '../animations/WordReveal.vue';
 </script>

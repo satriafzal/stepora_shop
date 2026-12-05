@@ -351,7 +351,7 @@
 
 <script setup>
 import { reactive, ref, computed, watch } from 'vue';
-import { Ban, CircleCheck, Copy, FileText, Printer, Truck, X } from 'lucide-vue-next';
+import { Ban, CircleCheck, Copy, FileText, Printer, Truck, X } from '../../icons';
 import { ORDER_STATUS_META } from '../../data/orders';
 import { formatRupiah } from '../../utils/formatters';
 

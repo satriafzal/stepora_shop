@@ -145,7 +145,7 @@
 <script setup>
 import { ref } from 'vue';
 import { motion, AnimatePresence } from 'motion-v';
-import { ChevronDown } from 'lucide-vue-next';
+import { ChevronDown } from '../icons';
 import WordReveal from './animations/WordReveal.vue';
 
 const emailInput = ref('');

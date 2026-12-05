@@ -1,5 +1,3 @@
-export const HERO_BANNERS_STORAGE_KEY = 'stepora_hero_banners';
-
 export const DEFAULT_HERO_BANNERS = [
     {
         id: 1,
@@ -46,42 +44,3 @@ export const DEFAULT_HERO_BANNERS = [
         is_active: true,
     },
 ];
-
-export function loadHeroBanners() {
-    try {
-        const raw = JSON.parse(localStorage.getItem(HERO_BANNERS_STORAGE_KEY) || 'null');
-        if (Array.isArray(raw) && raw.length > 0) {
-            return [...raw].sort((a, b) => (Number(a.sort_order) || 0) - (Number(b.sort_order) || 0));
-        }
-    } catch {
-        // fallback to default slides
-    }
-    const seeded = DEFAULT_HERO_BANNERS.map((b) => ({ ...b }));
-    localStorage.setItem(HERO_BANNERS_STORAGE_KEY, JSON.stringify(seeded));
-    return seeded;
-}
-
-export function saveHeroBanners(banners) {
-    const normalized = [...(banners || [])]
-        .sort((a, b) => (Number(a.sort_order) || 0) - (Number(b.sort_order) || 0))
-        .map((item, idx) => ({
-            ...item,
-            sort_order: idx + 1,
-        }));
-    localStorage.setItem(HERO_BANNERS_STORAGE_KEY, JSON.stringify(normalized));
-    return normalized;
-}
-
-export function resetHeroBanners() {
-    const seeded = DEFAULT_HERO_BANNERS.map((b) => ({ ...b }));
-    localStorage.setItem(HERO_BANNERS_STORAGE_KEY, JSON.stringify(seeded));
-    return seeded;
-}
-
-export function loadActiveHeroBanners() {
-    const active = loadHeroBanners().filter((b) => b.is_active !== false);
-    if (active.length > 0) {
-        return active;
-    }
-    return DEFAULT_HERO_BANNERS.map((b) => ({ ...b }));
-}
