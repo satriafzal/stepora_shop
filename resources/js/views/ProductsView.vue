@@ -762,26 +762,47 @@
       </motion.div>
     </AnimatePresence>
 
-    <!-- Floating Feedback Toast -->
-    <AnimatePresence>
-      <motion.div
-        v-if="toastText"
-        :initial="{ opacity: 0, y: 20, scale: 0.95 }"
-        :animate="{ opacity: 1, y: 0, scale: 1 }"
-        :exit="{ opacity: 0, y: 14, scale: 0.95 }"
-        class="fixed bottom-6 right-6 z-50 bg-[#212121] text-white px-5 py-3 rounded-full shadow-xl text-xs font-medium tracking-wide flex items-center gap-3"
-      >
-        <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
-        <span>{{ toastText }}</span>
-        <router-link
-          v-if="toastShowBagLink"
-          to="/cart"
-          class="underline font-bold ml-1 hover:text-neutral-200"
+    <!-- Floating Feedback Toast (Top-Center) -->
+    <Teleport to="body">
+      <div class="fixed top-6 inset-x-0 z-[80] flex justify-center px-4 pointer-events-none">
+        <Transition
+          enter-active-class="transition-all duration-250 ease-out"
+          enter-from-class="opacity-0 -translate-y-4 scale-95"
+          enter-to-class="opacity-100 translate-y-0 scale-100"
+          leave-active-class="transition-all duration-200 ease-in"
+          leave-from-class="opacity-100 translate-y-0 scale-100"
+          leave-to-class="opacity-0 -translate-y-3 scale-95"
         >
-          View Bag
-        </router-link>
-      </motion.div>
-    </AnimatePresence>
+          <div
+            v-if="toastText"
+            class="pointer-events-auto w-full max-w-md bg-[#212121] text-white px-5 py-3.5 rounded-2xl shadow-2xl border border-white/15 text-sm font-semibold tracking-wide flex items-center justify-between gap-3"
+          >
+            <div class="flex items-center gap-3 min-w-0">
+              <CircleCheck class="w-5 h-5 text-emerald-400 shrink-0" :stroke-width="2" />
+              <span class="leading-snug">{{ toastText }}</span>
+            </div>
+
+            <div class="flex items-center gap-2 shrink-0">
+              <router-link
+                v-if="toastShowBagLink"
+                to="/cart"
+                class="px-3 py-1 rounded-full bg-white text-[#212121] text-xs font-bold hover:bg-neutral-200 transition-colors"
+              >
+                View Bag
+              </router-link>
+              <button
+                type="button"
+                @click="toastText = ''"
+                class="p-1 rounded-full text-neutral-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                aria-label="Tutup notifikasi"
+              >
+                <X class="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        </Transition>
+      </div>
+    </Teleport>
   </div>
 </template>
 
@@ -789,7 +810,7 @@
 import { ref, reactive, computed, watch, onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { motion, AnimatePresence } from 'motion-v';
-import { SlidersHorizontal, ChevronDown, ChevronLeft, ChevronRight, Heart, X } from '../icons';
+import { SlidersHorizontal, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, Heart, X } from '../icons';
 import { useCartStore } from '../stores/cart';
 import { useWishlistStore } from '../stores/wishlist';
 import WordReveal from '../components/animations/WordReveal.vue';

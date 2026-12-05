@@ -476,10 +476,16 @@ async function handleRegister() {
       password: form.password,
       password_confirmation: form.confirmPassword,
     });
-    const fallbackTarget =
-      authStore.user?.role === 'admin' || form.email.toLowerCase().trim() === 'admin@stepora.id'
-        ? '/admin'
-        : '/products';
+    const isAdmin =
+      authStore.user?.role === 'admin' || form.email.toLowerCase().trim() === 'admin@stepora.id';
+    const displayName =
+      authStore.user?.username || authStore.user?.name || form.username || form.email.split('@')[0];
+    if (isAdmin) {
+      sessionStorage.setItem('stepora_admin_login_welcome', displayName);
+    } else {
+      sessionStorage.setItem('stepora_login_welcome', displayName);
+    }
+    const fallbackTarget = isAdmin ? '/admin' : '/products';
     const redirectTarget =
       typeof route.query.redirect === 'string' && route.query.redirect.trim()
         ? route.query.redirect

@@ -122,6 +122,7 @@ export const useAuthStore = defineStore('auth', {
             localStorage.removeItem('stepora_cart');
             localStorage.removeItem('stepora_wishlist');
             sessionStorage.removeItem('stepora_login_welcome');
+            sessionStorage.removeItem('stepora_admin_login_welcome');
         },
         async logout() {
             const currentToken = this.token;

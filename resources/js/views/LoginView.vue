@@ -257,9 +257,11 @@ async function handleLogin() {
     });
     const isAdmin =
       authStore.user?.role === 'admin' || form.email.toLowerCase().trim() === 'admin@stepora.id';
-    if (!isAdmin) {
-      const displayName =
-        authStore.user?.username || authStore.user?.name || form.email.split('@')[0];
+    const displayName =
+      authStore.user?.username || authStore.user?.name || form.email.split('@')[0];
+    if (isAdmin) {
+      sessionStorage.setItem('stepora_admin_login_welcome', displayName);
+    } else {
       sessionStorage.setItem('stepora_login_welcome', displayName);
     }
     const fallbackTarget = isAdmin ? '/admin' : '/products';
