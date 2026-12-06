@@ -2,9 +2,11 @@ name: Pemindaian Keamanan
 
 on:
   push:
-    branches: [main, master]
+    branches:
+      - main
+      - master
   pull_request:
-  workflow_dispatch: # memunculkan tombol Run workflow manual
+  workflow_dispatch:
 
 jobs:
   scan:
@@ -12,17 +14,6 @@ jobs:
     steps:
       - name: Ambil kode project
         uses: actions/checkout@v4
-        with:
-          path: project
-
-      - name: Ambil security-scanner
-        uses: actions/checkout@v4
-        with:
-          repository: satriafzal/security_scanner_paintest
-          token: ${{ secrets.SCANNER_TOKEN }}
-          path: scanner
 
       - name: Jalankan pemindaian keamanan
-        uses: ./scanner
-        with:
-          target: project
+        uses: satriafzal/security_scanner_paintest@main
